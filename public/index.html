@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Unshrimp</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+        background: #1e1e1e;
+        color: #e0e0e0;
+      }
+
+      #prompt-input {
+        position: sticky;
+        top: 0;
+        width: 100%;
+        padding: 16px;
+        font-size: 16px;
+        border: none;
+        border-bottom: 1px solid #444;
+        background: #2a2a2a;
+        color: #e0e0e0;
+        outline: none;
+      }
+
+      #exchanges {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+
+      .exchange {
+        margin-bottom: 24px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid #333;
+      }
+
+      .exchange .prompt {
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+
+      .exchange .reply {
+        white-space: pre-wrap;
+        color: #b0b0b0;
+      }
+
+      .exchange.denied .reply {
+        color: #d08770;
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <input id="prompt-input" type="text" placeholder="Type a prompt and press Enter..." autofocus />
+    <div id="exchanges"></div>
+    <script>
+      const input = document.getElementById("prompt-input");
+      const exchangesContainer = document.getElementById("exchanges");
+      const replyElementsByExchangeId = new Map();
+
+      const socket = new WebSocket(`ws://${location.host}`);
+
+      function insertExchange(exchangeId, text) {
+        const exchangeElement = document.createElement("div");
+        exchangeElement.className = "exchange";
+
+        const promptElement = document.createElement("div");
+        promptElement.className = "prompt";
+        promptElement.textContent = text;
+
+        const replyElement = document.createElement("div");
+        replyElement.className = "reply";
+
+        exchangeElement.append(promptElement, replyElement);
+        exchangesContainer.prepend(exchangeElement);
+        replyElementsByExchangeId.set(exchangeId, replyElement);
+      }
+
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") {
+          return;
+        }
+        const text = input.value.trim();
+        if (text.length === 0) {
+          return;
+        }
+        const exchangeId = crypto.randomUUID();
+        insertExchange(exchangeId, text);
+        input.value = "";
+        socket.send(JSON.stringify({ type: "prompt", exchangeId, text }));
+      });
+
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(event.data);
+        const replyElement = replyElementsByExchangeId.get(message.exchangeId);
+        if (!replyElement) {
+          return;
+        }
+
+        switch (message.type) {
+          case "reply_chunk":
+            replyElement.textContent += message.text;
+            break;
+          case "reply_complete":
+            break;
+          case "tool_denied":
+            replyElement.textContent = message.message;
+            replyElement.parentElement.classList.add("denied");
+            break;
+          case "error":
+            replyElement.textContent = message.message;
+            replyElement.parentElement.classList.add("denied");
+            break;
+        }
+      });
+    </script>
+  </body>
+</html>
