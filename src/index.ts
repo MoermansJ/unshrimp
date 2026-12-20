@@ -22,4 +22,5 @@ export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-result-subtyp
 export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-stream-event-type.ts";
 export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-content-block-delta-type.ts";
 export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-permission-behavior.ts";
+export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-permission-mode.ts";
 export * from "./adapter/outbound/claude-agent-sdk/claude-agent-gateway.ts";
