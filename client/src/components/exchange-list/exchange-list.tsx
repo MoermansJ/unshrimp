@@ -1,9 +1,5 @@
-import type { Exchange } from "../../conversation/exchange.ts";
 import { ExchangeItem } from "../exchange-item/exchange-item.tsx";
-
-interface ExchangeListProps {
-  exchanges: Exchange[];
-}
+import type { ExchangeListProps } from "./exchange-list-props.ts";
 
 export function ExchangeList({ exchanges }: ExchangeListProps) {
   return (

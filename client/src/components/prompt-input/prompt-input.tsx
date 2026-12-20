@@ -1,8 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-
-interface PromptInputProps {
-  onSubmit: (text: string) => void;
-}
+import type { PromptInputProps } from "./prompt-input-props.ts";
 
 export function PromptInput({ onSubmit }: PromptInputProps) {
   const [value, setValue] = useState("");

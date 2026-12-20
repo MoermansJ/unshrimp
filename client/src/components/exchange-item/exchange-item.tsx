@@ -1,8 +1,4 @@
-import type { Exchange } from "../../conversation/exchange.ts";
-
-interface ExchangeItemProps {
-  exchange: Exchange;
-}
+import type { ExchangeItemProps } from "../../conversation/exchange-item-props.ts";
 
 export function ExchangeItem({ exchange }: ExchangeItemProps) {
   return (

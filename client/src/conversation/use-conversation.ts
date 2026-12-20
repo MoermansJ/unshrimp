@@ -2,11 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Exchange } from "./exchange.ts";
-
-interface UseConversationResult {
-  exchanges: Exchange[];
-  sendPrompt: (text: string) => void;
-}
+import type { UseConversationResult } from "./use-conversation-result.ts";
 
 export function useConversation(): UseConversationResult {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
