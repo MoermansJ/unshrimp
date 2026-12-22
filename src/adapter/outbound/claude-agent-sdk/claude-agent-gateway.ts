@@ -8,6 +8,7 @@ import { SdkSystemMessageSubtype } from "./sdk-message/sdk-system-message-subtyp
 import { SdkStreamEventType } from "./sdk-message/sdk-stream-event-type.ts";
 import { SdkContentBlockDeltaType } from "./sdk-message/sdk-content-block-delta-type.ts";
 import { SdkPermissionBehavior } from "./sdk-message/sdk-permission-behavior.ts";
+import { SdkPermissionMode } from "./sdk-message/sdk-permission-mode.ts";
 
 export const TOOL_DENIED_MESSAGE = "Tool use is not permitted in this proof of concept.";
 
@@ -21,6 +22,7 @@ export class ClaudeAgentGateway implements AgentPort {
       prompt: text,
       options: {
         includePartialMessages: true,
+        permissionMode: SdkPermissionMode.Default,
         canUseTool: async () => ({
           behavior: SdkPermissionBehavior.Deny,
           message: TOOL_DENIED_MESSAGE,
