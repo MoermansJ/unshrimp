@@ -6,13 +6,18 @@ import { ConversationService } from "./usecase/conversation-service/conversation
 import { ClaudeAgentGateway } from "./adapter/outbound/claude-agent-sdk/claude-agent-gateway.ts";
 import { handleConnection } from "./adapter/inbound/websocket/websocket-controller.ts";
 import { createStaticFileHandler } from "./adapter/inbound/http/static-file-handler.ts";
+import { createOwnOriginCheck } from "./adapter/inbound/websocket/own-origin-check.ts";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const clientDistDir = join(currentDir, "../client/dist");
 
 const httpServer = createServer(createStaticFileHandler(clientDistDir));
 
-const webSocketServer = new WebSocketServer({ server: httpServer, path: "/ws" });
+const webSocketServer = new WebSocketServer({
+  server: httpServer,
+  path: "/ws",
+  verifyClient: createOwnOriginCheck(httpServer),
+});
 const conversationService = new ConversationService(new ClaudeAgentGateway());
 
 webSocketServer.on("connection", (socket) => {
@@ -20,6 +25,6 @@ webSocketServer.on("connection", (socket) => {
 });
 
 const port = Number(process.env.PORT ?? 3000);
-httpServer.listen(port, () => {
+httpServer.listen(port, "127.0.0.1", () => {
   console.log(`Unshrimp server listening on http://localhost:${port}`);
 });
