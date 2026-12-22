@@ -46,10 +46,13 @@ test("streams reply chunks then a completion for a plain reply", async () => {
   ]);
 });
 
-test("shows an action that was blocked without asking as a denial", async () => {
-  const { service, sent } = startWithEvents([{ kind: AgentEventKind.ToolDenied, message: "blocked" }]);
+test("shows an action that was blocked without asking, and still finishes the reply (TS-027)", async () => {
+  const { service, sent } = startWithEvents([{ kind: AgentEventKind.ToolDenied, message: "blocked" }, complete]);
   await service.handlePrompt("e1", "Run git push");
-  assert.deepEqual(sent, [{ type: MessageType.ToolDenied, exchangeId: "e1", message: "blocked" }]);
+  assert.deepEqual(sent, [
+    { type: MessageType.ToolDenied, exchangeId: "e1", message: "blocked" },
+    { type: MessageType.ReplyComplete, exchangeId: "e1" },
+  ]);
 });
 
 test("runs an action only after its approval (BR-010, TS-023)", async () => {
@@ -109,6 +112,7 @@ test("a decline ends the turn: no more text, no more requests (BR-019, TS-029)",
     yield chunk("I'll try another way.");
     answers.push(await requestApproval(command("touch hi.txt")));
     yield { kind: AgentEventKind.ToolDenied, message: "declined" };
+    throw new Error("interrupted");
   });
 
   const reply = service.handlePrompt("e1", "Run: echo hi > hi.txt");

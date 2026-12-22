@@ -73,7 +73,10 @@ export class ConversationService implements ConversationPort {
           case AgentEventKind.Complete:
             return { type: MessageType.ReplyComplete, exchangeId };
           case AgentEventKind.ToolDenied:
-            return { type: MessageType.ToolDenied, exchangeId, message: event.message };
+            if (!this.declined) {
+              this.send({ type: MessageType.ToolDenied, exchangeId, message: event.message });
+            }
+            break;
         }
       }
     } catch (error) {

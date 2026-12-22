@@ -1,5 +1,5 @@
 export enum SdkMessageType {
-  System = "system",
+  Assistant = "assistant",
   StreamEvent = "stream_event",
   Result = "result",
 }
