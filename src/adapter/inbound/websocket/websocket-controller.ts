@@ -23,6 +23,12 @@ async function handleRawMessage(
     return;
   }
 
+  if (clientMessage.type === MessageType.ApprovalAnswer) {
+    const message = "there is no request waiting for this answer";
+    socket.send(encodeServerMessage({ type: MessageType.Error, exchangeId: "", message }));
+    return;
+  }
+
   for await (const serverMessage of conversation.handlePrompt(
     clientMessage.exchangeId,
     clientMessage.text

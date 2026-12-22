@@ -53,6 +53,24 @@ test("parses an incoming prompt and sends back every streamed server message", a
   );
 });
 
+test("refuses an answer when no request is waiting, without calling the conversation", async () => {
+  const socket = new FakeSocket();
+  let called = false;
+  const conversation: ConversationPort = {
+    async *handlePrompt() {
+      called = true;
+    },
+  };
+
+  handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], conversation);
+  await socket.receive(
+    JSON.stringify({ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true })
+  );
+
+  assert.equal(called, false);
+  assert.deepEqual(socket.sent.map((raw) => JSON.parse(raw).type), [MessageType.Error]);
+});
+
 test("sends an error message instead of calling the conversation when the raw message is malformed", async () => {
   const socket = new FakeSocket();
   let called = false;

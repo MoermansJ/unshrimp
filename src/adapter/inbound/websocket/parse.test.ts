@@ -11,6 +11,44 @@ test("parses a valid prompt message", () => {
   assert.deepEqual(msg, { type: MessageType.Prompt, exchangeId: "e1", text: "What's 2+2?" });
 });
 
+test("parses an approval and a decline", () => {
+  for (const approved of [true, false]) {
+    const msg = parseClientMessage(
+      JSON.stringify({ type: MessageType.ApprovalAnswer, requestId: "r1", approved })
+    );
+    assert.deepEqual(msg, { type: MessageType.ApprovalAnswer, requestId: "r1", approved });
+  }
+});
+
+test("never reads anything but a real true or false as an answer (BR-010)", () => {
+  for (const approved of ["true", 1, null, {}, undefined]) {
+    assert.throws(
+      () =>
+        parseClientMessage(
+          JSON.stringify({ type: MessageType.ApprovalAnswer, requestId: "r1", approved })
+        ),
+      ProtocolError
+    );
+  }
+});
+
+test("rejects an approval answer without a requestId", () => {
+  assert.throws(
+    () => parseClientMessage(JSON.stringify({ type: MessageType.ApprovalAnswer, approved: true })),
+    ProtocolError
+  );
+});
+
+test("rejects a message only the server may send", () => {
+  assert.throws(
+    () =>
+      parseClientMessage(
+        JSON.stringify({ type: MessageType.ApprovalResolved, exchangeId: "e1", requestId: "r1", approved: true })
+      ),
+    ProtocolError
+  );
+});
+
 test("rejects invalid JSON", () => {
   assert.throws(() => parseClientMessage("not json"), ProtocolError);
 });

@@ -13,6 +13,9 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
         return { ...exchange, reply: exchange.reply + message.text };
       case MessageType.ReplyComplete:
         return { ...exchange, status: ExchangeStatus.Complete, finishedAt: now };
+      case MessageType.ApprovalRequest:
+      case MessageType.ApprovalResolved:
+        return exchange;
       case MessageType.ToolDenied:
         return { ...exchange, reply: message.message, status: ExchangeStatus.Denied, finishedAt: now };
       case MessageType.Error:
