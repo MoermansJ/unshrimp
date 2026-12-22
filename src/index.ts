@@ -8,6 +8,7 @@ export * from "./domain/message/server-message.ts";
 export * from "./domain/error/protocol-error.ts";
 export * from "./adapter/inbound/websocket/parse.ts";
 export * from "./adapter/inbound/websocket/encode.ts";
+export * from "./adapter/inbound/http/content-type-for.ts";
 export * from "./usecase/port/outbound/agent-event/agent-event-kind.ts";
 export * from "./usecase/port/outbound/agent-event/agent-chunk-event.ts";
 export * from "./usecase/port/outbound/agent-event/agent-complete-event.ts";

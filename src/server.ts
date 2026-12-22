@@ -1,23 +1,21 @@
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { WebSocketServer } from "ws";
 import { ConversationService } from "./usecase/conversation-service/conversation-service.ts";
 import { ClaudeAgentGateway } from "./adapter/outbound/claude-agent-sdk/claude-agent-gateway.ts";
 import { handleConnection } from "./adapter/inbound/websocket/websocket-controller.ts";
+import { createStaticFileHandler } from "./adapter/inbound/http/static-file-handler.ts";
 import { createOwnOriginCheck } from "./adapter/inbound/websocket/own-origin-check.ts";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const indexHtml = readFileSync(join(currentDir, "../public/index.html"));
+const clientDistDir = join(currentDir, "../client/dist");
 
-const httpServer = createServer((_request, response) => {
-  response.writeHead(200, { "Content-Type": "text/html" });
-  response.end(indexHtml);
-});
+const httpServer = createServer(createStaticFileHandler(clientDistDir));
 
 const webSocketServer = new WebSocketServer({
   server: httpServer,
+  path: "/ws",
   verifyClient: createOwnOriginCheck(httpServer),
 });
 const conversationService = new ConversationService(new ClaudeAgentGateway());
