@@ -25,6 +25,8 @@ export * from "./usecase/port/outbound/agent-event/agent-complete-event.ts";
 export * from "./usecase/port/outbound/agent-event/agent-tool-denied-event.ts";
 export * from "./usecase/port/outbound/agent-event/agent-event.ts";
 export * from "./usecase/port/outbound/agent-port/agent-port.ts";
+export * from "./usecase/port/outbound/agent-port/request-approval.ts";
+export * from "./usecase/port/outbound/page-port/page-port.ts";
 export * from "./usecase/port/inbound/conversation-port/conversation-port.ts";
 export * from "./usecase/conversation-service/conversation-service.ts";
 export * from "./adapter/outbound/claude-agent-sdk/sdk-message/sdk-message-type.ts";

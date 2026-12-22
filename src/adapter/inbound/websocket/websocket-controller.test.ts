@@ -1,91 +1,62 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { handleConnection } from "./websocket-controller.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
-import type { ServerMessage } from "../../../domain/message/server-message.ts";
-import type { ConversationPort } from "../../../usecase/port/inbound/conversation-port/conversation-port.ts";
+import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
-class FakeSocket {
-  sent: string[] = [];
-  private messageHandler?: (data: { toString(): string }) => unknown;
-
-  on(event: string, handler: (data: { toString(): string }) => unknown): void {
-    if (event === "message") {
-      this.messageHandler = handler;
-    }
-  }
-
-  send(data: string): void {
-    this.sent.push(data);
-  }
-
-  receive(raw: string): unknown {
-    return this.messageHandler?.({ toString: () => raw });
-  }
+function connect() {
+  const sent: unknown[] = [];
+  const calls: unknown[][] = [];
+  const socket = Object.assign(new EventEmitter(), {
+    send: (raw: string) => sent.push(JSON.parse(raw)),
+  });
+  let page: PagePort | undefined;
+  handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], (openedPage) => {
+    page = openedPage;
+    return {
+      handlePrompt: async (...args) => void calls.push(["prompt", ...args]),
+      answerApproval: (...args) => void calls.push(["answer", ...args]),
+      close: () => void calls.push(["close"]),
+    };
+  });
+  return { socket, sent, calls, page: page! };
 }
 
-test("parses an incoming prompt and sends back every streamed server message", async () => {
-  const socket = new FakeSocket();
-  const messages: ServerMessage[] = [
-    { type: MessageType.ReplyChunk, exchangeId: "e1", text: "Paris" },
-    { type: MessageType.ReplyComplete, exchangeId: "e1" },
-  ];
-  let receivedExchangeId: string | undefined;
-  let receivedText: string | undefined;
-  const conversation: ConversationPort = {
-    async *handlePrompt(exchangeId, text) {
-      receivedExchangeId = exchangeId;
-      receivedText = text;
-      for (const message of messages) {
-        yield message;
-      }
-    },
-  };
-
-  handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], conversation);
-  await socket.receive(JSON.stringify({ type: MessageType.Prompt, exchangeId: "e1", text: "hi" }));
-
-  assert.equal(receivedExchangeId, "e1");
-  assert.equal(receivedText, "hi");
-  assert.deepEqual(
-    socket.sent.map((raw) => JSON.parse(raw)),
-    messages
-  );
+test("passes a prompt on to the conversation", () => {
+  const { socket, calls } = connect();
+  socket.emit("message", JSON.stringify({ type: MessageType.Prompt, exchangeId: "e1", text: "hi" }));
+  assert.deepEqual(calls, [["prompt", "e1", "hi"]]);
 });
 
-test("refuses an answer when no request is waiting, without calling the conversation", async () => {
-  const socket = new FakeSocket();
-  let called = false;
-  const conversation: ConversationPort = {
-    async *handlePrompt() {
-      called = true;
-    },
-  };
-
-  handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], conversation);
-  await socket.receive(
-    JSON.stringify({ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true })
-  );
-
-  assert.equal(called, false);
-  assert.deepEqual(socket.sent.map((raw) => JSON.parse(raw).type), [MessageType.Error]);
+test("passes an approval answer on to the conversation", () => {
+  const { socket, calls } = connect();
+  socket.emit("message", JSON.stringify({ type: MessageType.ApprovalAnswer, requestId: "r1", approved: false }));
+  assert.deepEqual(calls, [["answer", "r1", false]]);
 });
 
-test("sends an error message instead of calling the conversation when the raw message is malformed", async () => {
-  const socket = new FakeSocket();
-  let called = false;
-  const conversation: ConversationPort = {
-    async *handlePrompt() {
-      called = true;
-    },
-  };
+test("sends what the conversation says to the page", () => {
+  const { sent, page } = connect();
+  page.send({ type: MessageType.ReplyChunk, exchangeId: "e1", text: "Paris" });
+  assert.deepEqual(sent, [{ type: MessageType.ReplyChunk, exchangeId: "e1", text: "Paris" }]);
+});
 
-  handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], conversation);
-  await socket.receive("not json");
+test("closes the conversation when the connection is lost (BR-009)", () => {
+  const { socket, calls } = connect();
+  socket.emit("close");
+  assert.deepEqual(calls, [["close"]]);
+});
 
-  assert.equal(called, false);
-  assert.equal(socket.sent.length, 1);
-  const sent = JSON.parse(socket.sent[0]!);
-  assert.equal(sent.type, MessageType.Error);
-  assert.equal(sent.exchangeId, "");
+test("opens a separate conversation for every page", () => {
+  const first = connect();
+  const second = connect();
+  first.socket.emit("close");
+  assert.deepEqual(second.calls, []);
+});
+
+test("answers a malformed message with an error, without calling the conversation", () => {
+  const { socket, sent, calls } = connect();
+  socket.emit("message", "not json");
+  assert.deepEqual(calls, []);
+  assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "message is not valid JSON" }]);
 });

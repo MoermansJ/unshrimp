@@ -19,10 +19,9 @@ const webSocketServer = new WebSocketServer({
   path: "/ws",
   verifyClient: createOwnOriginCheck(httpServer, developmentOrigins),
 });
-const conversationService = new ConversationService(new ClaudeAgentGateway());
 
 webSocketServer.on("connection", (socket) => {
-  handleConnection(socket, conversationService);
+  handleConnection(socket, (page) => new ConversationService(new ClaudeAgentGateway(), page));
 });
 
 const port = Number(process.env.PORT ?? 3000);

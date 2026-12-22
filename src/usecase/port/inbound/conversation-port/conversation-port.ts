@@ -1,5 +1,5 @@
-import type { ServerMessage } from "../../../../domain/message/server-message.ts";
-
 export interface ConversationPort {
-  handlePrompt(exchangeId: string, text: string): AsyncIterable<ServerMessage>;
+  handlePrompt(exchangeId: string, text: string): Promise<void>;
+  answerApproval(requestId: string, approved: boolean): void;
+  close(): void;
 }
