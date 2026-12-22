@@ -4,10 +4,11 @@ import type { PromptInputProps } from "./prompt-input-props.ts";
 export function PromptInput({ onSubmit }: PromptInputProps) {
   const [value, setValue] = useState("");
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key !== "Enter") {
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
       return;
     }
+    event.preventDefault();
     const text = value.trim();
     if (text.length === 0) {
       return;
@@ -17,14 +18,25 @@ export function PromptInput({ onSubmit }: PromptInputProps) {
   }
 
   return (
-    <input
-      className="prompt-input"
-      type="text"
-      placeholder="Type a prompt and press Enter..."
-      autoFocus
-      value={value}
-      onChange={(event) => setValue(event.target.value)}
-      onKeyDown={handleKeyDown}
-    />
+    <div className="message-box">
+      <label className="message-label" htmlFor="message">
+        Message
+      </label>
+      <div className="message-row">
+        <span className="prompt-mark" aria-hidden="true">
+          ›
+        </span>
+        <textarea
+          id="message"
+          className="message-input"
+          rows={1}
+          autoFocus
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </div>
+      <div className="message-hint">enter send · shift+enter newline</div>
+    </div>
   );
 }

@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
+import { applyServerMessage } from "./apply-server-message.ts";
+import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
 import type { UseConversationResult } from "./use-conversation-result.ts";
+
+const CONNECTION_LOST = "The connection to the server was lost. Reload the page to continue.";
 
 export function useConversation(): UseConversationResult {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
@@ -14,7 +18,10 @@ export function useConversation(): UseConversationResult {
 
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(event.data as string) as ServerMessage;
-      applyServerMessage(message, setExchanges);
+      setExchanges((previous) => applyServerMessage(previous, message, Date.now()));
+    });
+    socket.addEventListener("close", () => {
+      setExchanges((previous) => previous.map(failIfWorking));
     });
 
     return () => {
@@ -23,29 +30,28 @@ export function useConversation(): UseConversationResult {
   }, []);
 
   function sendPrompt(text: string): void {
-    const exchangeId = crypto.randomUUID();
-    setExchanges((previous) => [{ id: exchangeId, prompt: text, reply: "", denied: false }, ...previous]);
-    socketRef.current?.send(JSON.stringify({ type: MessageType.Prompt, exchangeId, text }));
+    const exchange: Exchange = {
+      id: crypto.randomUUID(),
+      prompt: text,
+      reply: "",
+      status: ExchangeStatus.Working,
+      startedAt: Date.now(),
+    };
+    const socket = socketRef.current;
+    const connected = socket?.readyState === WebSocket.OPEN;
+    setExchanges((previous) => [connected ? exchange : failIfWorking(exchange), ...previous]);
+    if (connected) {
+      socket.send(JSON.stringify({ type: MessageType.Prompt, exchangeId: exchange.id, text }));
+    }
   }
 
   return { exchanges, sendPrompt };
 }
 
-function applyServerMessage(message: ServerMessage, setExchanges: Dispatch<SetStateAction<Exchange[]>>): void {
-  setExchanges((previous) =>
-    previous.map((exchange) => {
-      if (exchange.id !== message.exchangeId) {
-        return exchange;
-      }
-      switch (message.type) {
-        case MessageType.ReplyChunk:
-          return { ...exchange, reply: exchange.reply + message.text };
-        case MessageType.ReplyComplete:
-          return exchange;
-        case MessageType.ToolDenied:
-        case MessageType.Error:
-          return { ...exchange, reply: message.message, denied: true };
-      }
-    }),
-  );
+function failIfWorking(exchange: Exchange): Exchange {
+  if (exchange.status !== ExchangeStatus.Working) {
+    return exchange;
+  }
+  const reply = exchange.reply === "" ? CONNECTION_LOST : `${exchange.reply}\n\n${CONNECTION_LOST}`;
+  return { ...exchange, reply, status: ExchangeStatus.Failed, finishedAt: Date.now() };
 }

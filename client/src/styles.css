@@ -1,11 +1,25 @@
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
 :root {
-  --color-background: #1e1e1e;
-  --color-text: #e0e0e0;
-  --color-input-background: #2a2a2a;
-  --color-border: #444444;
-  --color-divider: #333333;
-  --color-reply-text: #b0b0b0;
-  --color-denied-text: #d08770;
+  color-scheme: dark;
+  --bg: #0c0e12;
+  --chrome: #181b21;
+  --panel: #14171c;
+  --line: #262b34;
+  --line-strong: #2b313b;
+  --hover: #20252e;
+  --active: #262d39;
+  --text: #d6dae0;
+  --text-strong: #f2f4f8;
+  --text-dim: #c9d0db;
+  --muted: #8a93a3;
+  --accent: #ff9a85;
+  --ok: #7ddba3;
+  --warn: #ecc977;
+  --err: #ff8d8d;
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 
 * {
@@ -14,47 +28,283 @@
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: var(--color-background);
-  color: var(--color-text);
+  font-family: var(--font-ui);
+  background: var(--bg);
+  color: var(--text);
 }
 
-.prompt-input {
-  position: sticky;
-  top: 0;
-  width: 100%;
-  padding: 16px;
-  font-size: 16px;
-  border: none;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-input-background);
-  color: var(--color-text);
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--chrome);
+}
+
+.title-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+}
+
+.title-bar h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-dim);
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar {
+  flex: none;
+  width: 272px;
+  padding: 14px 10px 12px;
+}
+
+.sidebar-heading {
+  margin: 0;
+  padding: 4px 8px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.session {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--active);
+  color: var(--text-strong);
+}
+
+.session-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.session-title,
+.session-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-title {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.session-preview {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.session-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.session-status::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.session-status.working {
+  color: var(--warn);
+}
+
+.session-status.working::before {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.session-status.done {
+  color: var(--ok);
+}
+
+.session-status.error {
+  color: var(--err);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 12px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 20px 18px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 22px;
+}
+
+.message-box {
+  position: relative;
+  flex: none;
+  padding: 14px 16px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+
+.message-label {
+  position: absolute;
+  top: -9px;
+  left: 12px;
+  padding: 0 6px;
+  background: var(--panel);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--accent);
+}
+
+.message-row {
+  display: flex;
+  gap: 8px;
+}
+
+.prompt-mark {
+  flex: none;
+  color: var(--accent);
+}
+
+.message-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 40dvh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  caret-color: var(--accent);
+  resize: none;
   outline: none;
+  field-sizing: content;
+}
+
+.message-hint {
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: var(--muted);
+}
+
+.exchanges-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .exchanges {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 16px;
+  height: 100%;
+  padding-bottom: 84px;
+  overflow-y: auto;
+  scrollbar-color: var(--line-strong) transparent;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 84px), transparent 100%);
 }
 
-.exchange {
-  margin-bottom: 24px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--color-divider);
+.entry {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .exchange-prompt {
-  font-weight: 600;
-  margin-bottom: 8px;
+  display: flex;
+  gap: 8px;
+  color: var(--text-strong);
 }
 
-.exchange-reply {
-  white-space: pre-wrap;
-  color: var(--color-reply-text);
+.exchange-meta {
+  color: var(--muted);
+}
+
+.exchange-meta.working {
+  color: var(--warn);
 }
 
 .exchange.denied .exchange-reply {
-  color: var(--color-denied-text);
-  font-style: italic;
+  color: var(--accent);
+}
+
+.exchange.failed .exchange-reply {
+  color: var(--err);
+}
+
+.jump-to-newest {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--active);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 40%);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.jump-to-newest:hover {
+  background: var(--hover);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 720px) {
+  .sidebar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
 }

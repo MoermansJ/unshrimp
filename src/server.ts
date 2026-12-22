@@ -10,13 +10,14 @@ import { createOwnOriginCheck } from "./adapter/inbound/websocket/own-origin-che
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const clientDistDir = join(currentDir, "../client/dist");
+const developmentOrigins = process.argv.includes("--dev") ? ["http://localhost:5173"] : [];
 
 const httpServer = createServer(createStaticFileHandler(clientDistDir));
 
 const webSocketServer = new WebSocketServer({
   server: httpServer,
   path: "/ws",
-  verifyClient: createOwnOriginCheck(httpServer),
+  verifyClient: createOwnOriginCheck(httpServer, developmentOrigins),
 });
 const conversationService = new ConversationService(new ClaudeAgentGateway());
 
