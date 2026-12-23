@@ -53,6 +53,8 @@ test("round-trips every server message variant through JSON", () => {
     },
     { type: MessageType.ApprovalResolved, exchangeId: "e1", requestId: "r1", approved: false },
     { type: MessageType.ReplyStopped, exchangeId: "e1" },
+    { type: MessageType.InputStarted, exchangeId: "e1" },
+    { type: MessageType.InputTakenBack, exchangeId: "e1" },
     { type: MessageType.CommandStarted, exchangeId: "e1", commandId: "c1", command: "npm test" },
     { type: MessageType.CommandOutput, exchangeId: "e1", commandId: "c1", text: "\u001b[32m2 passed\u001b[0m\r\n" },
     {

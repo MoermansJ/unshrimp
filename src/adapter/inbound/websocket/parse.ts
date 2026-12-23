@@ -49,6 +49,8 @@ export function parseClientMessage(raw: string): ClientMessage {
       };
     case MessageType.Stop:
       return { type: MessageType.Stop, exchangeId: requireString(record, "exchangeId") };
+    case MessageType.TakeBack:
+      return { type: MessageType.TakeBack, exchangeId: requireString(record, "exchangeId") };
     default:
       throw new ProtocolError(`unknown message type: ${String(record.type)}`);
   }

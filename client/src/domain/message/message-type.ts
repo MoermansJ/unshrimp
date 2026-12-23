@@ -11,5 +11,8 @@ export enum MessageType {
   CommandStarted = "command_started",
   CommandOutput = "command_output",
   CommandEnded = "command_ended",
+  InputStarted = "input_started",
+  InputTakenBack = "input_taken_back",
+  TakeBack = "take_back",
   Error = "error",
 }

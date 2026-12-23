@@ -35,11 +35,14 @@ test("passes an approval answer on to the conversation", () => {
   assert.deepEqual(calls, [["answer", "r1", false]]);
 });
 
-test("refuses a stop until the conversation can handle it", () => {
+test("refuses a stop and a take back until the conversation can handle them", () => {
   const { socket, sent, calls } = connect();
-  socket.emit("message", JSON.stringify({ type: MessageType.Stop, exchangeId: "e1" }));
+  for (const type of [MessageType.Stop, MessageType.TakeBack]) {
+    socket.emit("message", JSON.stringify({ type, exchangeId: "e1" }));
+  }
+  const refusal = { type: MessageType.Error, exchangeId: "", message: "this is not possible yet" };
   assert.deepEqual(calls, []);
-  assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "stopping is not possible yet" }]);
+  assert.deepEqual(sent, [refusal, refusal]);
 });
 
 test("sends what the conversation says to the page", () => {

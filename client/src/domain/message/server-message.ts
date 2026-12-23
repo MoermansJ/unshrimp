@@ -7,6 +7,8 @@ import type { ApprovalResolvedMessage } from "./approval-resolved-message.ts";
 import type { CommandStartedMessage } from "./command-started-message.ts";
 import type { CommandOutputMessage } from "./command-output-message.ts";
 import type { CommandEndedMessage } from "./command-ended-message.ts";
+import type { InputStartedMessage } from "./input-started-message.ts";
+import type { InputTakenBackMessage } from "./input-taken-back-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
@@ -19,4 +21,6 @@ export type ServerMessage =
   | CommandStartedMessage
   | CommandOutputMessage
   | CommandEndedMessage
+  | InputStartedMessage
+  | InputTakenBackMessage
   | ErrorMessage;
