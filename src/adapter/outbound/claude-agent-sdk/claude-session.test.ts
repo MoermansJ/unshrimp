@@ -414,3 +414,13 @@ test("a Claude that had to be restarted gets the same choices before the next pr
   assert.deepEqual(claude.calls, ["mode plan", "model opus", "effort low"]);
   assert.deepEqual(claude.prompts.map(({ uuid }) => uuid), ["p1"]);
 });
+
+test("continues an earlier session in Ask first, with the project setup of the CLI (BR-002, BR-017)", () => {
+  const claude = new FakeClaude(undefined, undefined, "s1");
+  claude.session.send("p1", "Which number?");
+  const [options] = claude.options;
+  assert.equal(options?.resume, "s1");
+  assert.equal(options?.permissionMode, "default");
+  assert.equal(options?.settingSources, undefined);
+  assert.deepEqual(options?.systemPrompt, { type: "preset", preset: "claude_code" });
+});

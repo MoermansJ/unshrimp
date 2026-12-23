@@ -44,7 +44,6 @@ export class ClaudeSession implements AgentSession {
   private readonly startedPrompts = new Set<string>();
   private readonly choices = new ClaudeChoices();
   private claude: RunningClaude | undefined;
-  private sessionId: string | undefined;
   private hasText = false;
   private isSavingNote = false;
   private isClosed = false;
@@ -54,6 +53,7 @@ export class ClaudeSession implements AgentSession {
     private readonly listener: AgentListener,
     private readonly outputs: OutputStore,
     private readonly projectFolder: string,
+    private sessionId?: string,
   ) {
     this.commands = new ClaudeCommands((event) => listener.onEvent(event));
     this.gate = new ApprovalGate(
@@ -159,6 +159,7 @@ export class ClaudeSession implements AgentSession {
         promptSuggestions: true,
         permissionMode: SdkPermissionMode.Default,
         planModeInstructions: PLAN_INSTRUCTIONS,
+        systemPrompt: { type: "preset", preset: "claude_code" },
         spawnClaudeCodeProcess: (options) => spawnClaude(options, abortController.signal),
         ...(this.sessionId ? { resume: this.sessionId } : {}),
       },

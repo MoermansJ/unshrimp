@@ -8,12 +8,10 @@ import type { ClaudeChoices } from "./claude-choices.ts";
 import { describeAction } from "./describe-action.ts";
 import { changesFile, changesOrdinaryProjectFile } from "./file-changes.ts";
 import { readQuestions } from "./read-questions.ts";
+import { DECLINED_MESSAGE, DISMISSED_MESSAGE, PLAN_MESSAGE } from "./refusals.ts";
 import { SdkPermissionBehavior } from "./sdk-message/sdk-permission-behavior.ts";
 import { SdkToolName } from "./sdk-message/sdk-tool-name.ts";
 
-const DECLINED_MESSAGE = "The user declined this action. Stop and wait for the next prompt.";
-const DISMISSED_MESSAGE = "The user dismissed the question. Stop and wait for the next prompt.";
-const PLAN_MESSAGE = "The approval mode is Plan, so nothing may be changed. Reply with a proposal instead.";
 const ONE_WEEK_IN_SECONDS = 604_800;
 
 export class ApprovalGate {
@@ -58,6 +56,7 @@ export class ApprovalGate {
     const input = hookInput.tool_input as Record<string, unknown>;
     const tool = hookInput.tool_name;
     if (this.choices.mode === ApprovalMode.Plan && changesFile(tool)) {
+      this.declinedToolUses.add(hookInput.tool_use_id);
       return {
         hookSpecificOutput: {
           hookEventName: hookInput.hook_event_name,

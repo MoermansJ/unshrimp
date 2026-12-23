@@ -8,6 +8,8 @@ import type { MoveToBackgroundMessage } from "./move-to-background-message.ts";
 import type { ChooseModeMessage } from "./choose-mode-message.ts";
 import type { ChooseModelMessage } from "./choose-model-message.ts";
 import type { ChooseEffortMessage } from "./choose-effort-message.ts";
+import type { OpenSessionMessage } from "./open-session-message.ts";
+import type { LeaveSessionMessage } from "./leave-session-message.ts";
 
 export type ClientMessage =
   | ApprovalAnswerMessage
@@ -19,4 +21,6 @@ export type ClientMessage =
   | MoveToBackgroundMessage
   | ChooseModeMessage
   | ChooseModelMessage
-  | ChooseEffortMessage;
+  | ChooseEffortMessage
+  | OpenSessionMessage
+  | LeaveSessionMessage;

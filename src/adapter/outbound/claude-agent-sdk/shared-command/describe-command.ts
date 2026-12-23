@@ -3,6 +3,9 @@ import { CommandOutcomeKind } from "../../../../domain/command/command-outcome-k
 import type { CommandOutcome } from "../../../../domain/command/command-outcome.ts";
 import type { SharedCommand } from "../../../../domain/command/shared-command.ts";
 
+export const STILL_RUNNING =
+  "This command is still running in the background. This is its output since the previous prompt.";
+export const STOPPED_BY_USER = "The user stopped this command.";
 const FULL_OUTPUT_LIMIT = 30_000;
 const PREVIEW_LENGTH = 2_000;
 const FAILED_OUTPUT_LIMIT = 10_000;
@@ -20,12 +23,12 @@ export function describeCommand(shared: SharedCommand, saveOutput: (output: stri
 
 function describeOutcome(outcome: CommandOutcome | undefined): string {
   if (outcome === undefined) {
-    return "This command is still running in the background. This is its output since the previous prompt.";
+    return STILL_RUNNING;
   }
   if (outcome.kind === CommandOutcomeKind.Stopped) {
-    return "The user stopped this command.";
+    return STOPPED_BY_USER;
   }
-  return outcome.exitCode === 0 ? "" : `Exit code ${outcome.exitCode}`;
+  return outcome.kind === CommandOutcomeKind.Ended || outcome.exitCode === 0 ? "" : `Exit code ${outcome.exitCode}`;
 }
 
 function withinLimit(output: string, saveOutput: (output: string) => string): string {

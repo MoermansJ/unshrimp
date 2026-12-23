@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { WebSocketServer } from "ws";
 import { ConversationService } from "./usecase/conversation-service/conversation-service.ts";
+import { SessionService } from "./usecase/session-service/session-service.ts";
 import { ClaudeAgentGateway } from "./adapter/outbound/claude-agent-sdk/claude-agent-gateway.ts";
+import { ClaudeSessionHistory } from "./adapter/outbound/claude-agent-sdk/history/claude-session-history.ts";
 import { PowershellGateway } from "./adapter/outbound/powershell/powershell-gateway.ts";
 import { SettingsFile } from "./adapter/outbound/settings-file/settings-file.ts";
 import { handleConnection } from "./adapter/inbound/websocket/websocket-controller.ts";
@@ -21,6 +23,7 @@ const ownFolder = process.env.UNSHRIMP_FOLDER ?? join(homedir(), ".unshrimp");
 const projectFolder = process.cwd();
 const claude = new ClaudeAgentGateway(projectFolder, join(ownFolder, "outputs"));
 const choices = new SettingsFile(join(ownFolder, "settings.json"));
+const history = new ClaudeSessionHistory(projectFolder);
 const shell = new PowershellGateway(projectFolder);
 
 const httpServer = createServer(createStaticFileHandler(clientDistDir));
@@ -32,7 +35,15 @@ const webSocketServer = new WebSocketServer({
 });
 
 webSocketServer.on("connection", (socket) => {
-  handleConnection(socket, (page) => new ConversationService(claude, shell, choices, page));
+  handleConnection(
+    socket,
+    (page) =>
+      new SessionService(
+        history,
+        (sessionId) => new ConversationService(claude, shell, choices, page, sessionId),
+        page,
+      ),
+  );
 });
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {

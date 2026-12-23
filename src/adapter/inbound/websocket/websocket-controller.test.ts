@@ -5,9 +5,10 @@ import { handleConnection } from "./websocket-controller.ts";
 import { ApprovalMode } from "../../../domain/settings/approval-mode.ts";
 import { EffortLevel } from "../../../domain/settings/effort-level.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
+import type { ConversationPort } from "../../../usecase/port/inbound/conversation-port/conversation-port.ts";
 import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
-function connect() {
+function connect(hasSession = true) {
   const sent: unknown[] = [];
   const calls: unknown[][] = [];
   const socket = Object.assign(new EventEmitter(), {
@@ -16,7 +17,7 @@ function connect() {
   let page: PagePort | undefined;
   handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], (openedPage) => {
     page = openedPage;
-    return {
+    const conversation: ConversationPort = {
       handlePrompt: (...args) => void calls.push(["prompt", ...args]),
       answerQuestion: (...args) => void calls.push(["question", ...args]),
       runCommand: (...args) => void calls.push(["command", ...args]),
@@ -27,9 +28,17 @@ function connect() {
       takeBack: async (...args) => void calls.push(["take back", ...args]),
       stop: (...args) => void calls.push(["stop", ...args]),
       answerApproval: (...args) => void calls.push(["answer", ...args]),
+      close: () => assert.fail("the session closes it"),
+    };
+    return {
+      conversation: hasSession ? conversation : undefined,
+      showList: async () => void sent.push("list"),
+      open: async (...args) => void calls.push(["open", ...args]),
+      leave: async () => void calls.push(["leave"]),
       close: () => void calls.push(["close"]),
     };
   });
+  assert.deepEqual(sent.splice(0), ["list"]);
   return { socket, sent, calls, page: page! };
 }
 
@@ -104,4 +113,18 @@ test("passes a chosen mode, model and effort on to the conversation", () => {
     socket.emit("message", JSON.stringify(choice));
   }
   assert.deepEqual(calls, [["mode", "plan"], ["model", "opus"], ["model", undefined], ["effort", "high"]]);
+});
+
+test("opens and leaves sessions, and accepts no input without one", () => {
+  const { socket, sent, calls } = connect(false);
+  for (const message of [
+    { type: MessageType.OpenSession, sessionId: "s1" },
+    { type: MessageType.OpenSession },
+    { type: MessageType.LeaveSession },
+    { type: MessageType.RunCommand, exchangeId: "e1", command: "dir" },
+  ]) {
+    socket.emit("message", JSON.stringify(message));
+  }
+  assert.deepEqual(calls, [["open", "s1"], ["open", undefined], ["leave"]]);
+  assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "no session is open" }]);
 });

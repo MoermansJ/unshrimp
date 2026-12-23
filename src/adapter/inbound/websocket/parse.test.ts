@@ -138,3 +138,14 @@ test("accepts only modes and effort levels that exist (BR-020)", () => {
     assert.throws(() => parseClientMessage(JSON.stringify(choice)), ProtocolError, JSON.stringify(choice));
   }
 });
+
+test("parses opening and leaving a session", () => {
+  for (const message of [
+    { type: MessageType.OpenSession, sessionId: "s1" },
+    { type: MessageType.OpenSession },
+    { type: MessageType.LeaveSession },
+  ]) {
+    assert.deepEqual(parseClientMessage(JSON.stringify(message)), message);
+  }
+  assert.throws(() => parseClientMessage(JSON.stringify({ type: MessageType.OpenSession, sessionId: "" })), ProtocolError);
+});

@@ -4,19 +4,19 @@ import { encodeServerMessage } from "./encode.ts";
 import { ProtocolError } from "../../../domain/error/protocol-error.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
 import type { ConversationPort } from "../../../usecase/port/inbound/conversation-port/conversation-port.ts";
+import type { SessionPort } from "../../../usecase/port/inbound/session-port/session-port.ts";
+import type { ConversationMessage } from "./conversation-message.ts";
 import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
-export function handleConnection(
-  socket: WebSocket,
-  openConversation: (page: PagePort) => ConversationPort
-): void {
+export function handleConnection(socket: WebSocket, openSessions: (page: PagePort) => SessionPort): void {
   const page: PagePort = { send: (message) => socket.send(encodeServerMessage(message)) };
-  const conversation = openConversation(page);
-  socket.on("message", (data) => handleRawMessage(page, conversation, data.toString()));
-  socket.on("close", () => conversation.close());
+  const sessions = openSessions(page);
+  socket.on("message", (data) => handleRawMessage(page, sessions, data.toString()));
+  socket.on("close", () => sessions.close());
+  void sessions.showList();
 }
 
-function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: string): void {
+function handleRawMessage(page: PagePort, sessions: SessionPort, raw: string): void {
   let clientMessage;
   try {
     clientMessage = parseClientMessage(raw);
@@ -26,6 +26,18 @@ function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: s
     return;
   }
 
+  if (clientMessage.type === MessageType.OpenSession) {
+    void sessions.open(clientMessage.sessionId);
+  } else if (clientMessage.type === MessageType.LeaveSession) {
+    void sessions.leave();
+  } else if (sessions.conversation === undefined) {
+    page.send({ type: MessageType.Error, exchangeId: "", message: "no session is open" });
+  } else {
+    passOn(clientMessage, sessions.conversation);
+  }
+}
+
+function passOn(clientMessage: ConversationMessage, conversation: ConversationPort): void {
   switch (clientMessage.type) {
     case MessageType.Prompt:
       conversation.handlePrompt(clientMessage.exchangeId, clientMessage.text);

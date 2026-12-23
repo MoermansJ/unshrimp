@@ -18,7 +18,7 @@ export class ClaudeAgentGateway implements AgentPort {
     this.outputs.prepare();
   }
 
-  open(listener: AgentListener): AgentSession {
-    return new ClaudeSession(this.runQuery, listener, this.outputs, this.projectFolder);
+  open(listener: AgentListener, sessionId?: string): AgentSession {
+    return new ClaudeSession(this.runQuery, listener, this.outputs, this.projectFolder, sessionId);
   }
 }

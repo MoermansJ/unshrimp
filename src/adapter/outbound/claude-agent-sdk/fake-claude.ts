@@ -3,7 +3,7 @@ import type { ModelInfo, Options, SDKMessage, SDKUserMessage } from "@anthropic-
 import type { AgentEvent } from "../../../usecase/port/outbound/agent-event/agent-event.ts";
 import type { AskUser } from "../../../usecase/port/outbound/agent-port/ask-user.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
-import type { ClaudeQuery } from "./claude-query.ts";
+import type { ClaudeQuery, RunQuery } from "./claude-query.ts";
 import { ClaudeSession } from "./claude-session.ts";
 import { OutputStore } from "./shared-command/output-store.ts";
 
@@ -33,9 +33,14 @@ export class FakeClaude {
   private readonly messages: (SDKMessage | Error | undefined)[] = [];
   private wake: () => void = () => {};
 
-  constructor(requestApproval: RequestApproval = async () => true, askUser: AskUser = async () => undefined) {
+  constructor(
+    requestApproval: RequestApproval = async () => true,
+    askUser: AskUser = async () => undefined,
+    sessionId?: string,
+  ) {
     const listener = { onEvent: (event: AgentEvent) => void this.events.push(event), requestApproval, askUser };
-    this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), listener, new OutputStore("outputs"), PROJECT_FOLDER);
+    const runQuery: RunQuery = ({ prompt, options }) => this.run(prompt, options);
+    this.session = new ClaudeSession(runQuery, listener, new OutputStore("outputs"), PROJECT_FOLDER, sessionId);
   }
 
   async emit(...messages: Record<string, unknown>[]): Promise<void> {

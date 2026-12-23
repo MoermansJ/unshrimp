@@ -53,6 +53,13 @@ export function parseClientMessage(raw: string): ClientMessage {
   const record = asRecord(data);
 
   switch (record.type) {
+    case MessageType.OpenSession:
+      return {
+        type: MessageType.OpenSession,
+        ...(record.sessionId === undefined ? {} : { sessionId: requireString(record, "sessionId") }),
+      };
+    case MessageType.LeaveSession:
+      return { type: MessageType.LeaveSession };
     case MessageType.Prompt:
       return {
         type: MessageType.Prompt,

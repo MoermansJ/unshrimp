@@ -44,12 +44,16 @@ export class ConversationService implements ConversationPort {
     shell: ShellPort,
     choices: ChoiceStorePort,
     private readonly page: PagePort,
+    sessionId?: string,
   ) {
-    this.session = agent.open({
-      onEvent: (event) => this.handleEvent(event),
-      requestApproval: (action) => this.requestApproval(action),
-      askUser: (questions) => this.askUser(questions),
-    });
+    this.session = agent.open(
+      {
+        onEvent: (event) => this.handleEvent(event),
+        requestApproval: (action) => this.requestApproval(action),
+        askUser: (questions) => this.askUser(questions),
+      },
+      sessionId,
+    );
     this.shell = shell.open();
     this.commands = new TypedCommands(
       this.shell,

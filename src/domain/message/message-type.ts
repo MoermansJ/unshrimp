@@ -26,5 +26,10 @@ export enum MessageType {
   ChooseMode = "choose_mode",
   ChooseModel = "choose_model",
   ChooseEffort = "choose_effort",
+  SessionList = "session_list",
+  SessionOpened = "session_opened",
+  SessionUnreadable = "session_unreadable",
+  OpenSession = "open_session",
+  LeaveSession = "leave_session",
   Error = "error",
 }

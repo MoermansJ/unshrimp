@@ -15,6 +15,9 @@ import type { SuggestionMessage } from "./suggestion-message.ts";
 import type { CommandInBackgroundMessage } from "./command-in-background-message.ts";
 import type { SettingsMessage } from "./settings-message.ts";
 import type { FileChangedMessage } from "./file-changed-message.ts";
+import type { SessionListMessage } from "./session-list-message.ts";
+import type { SessionOpenedMessage } from "./session-opened-message.ts";
+import type { SessionUnreadableMessage } from "./session-unreadable-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
@@ -35,4 +38,7 @@ export type ServerMessage =
   | CommandInBackgroundMessage
   | SettingsMessage
   | FileChangedMessage
+  | SessionListMessage
+  | SessionOpenedMessage
+  | SessionUnreadableMessage
   | ErrorMessage;
