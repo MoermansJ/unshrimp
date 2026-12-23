@@ -11,7 +11,7 @@ export function Menu({ label, options, marked, current = marked, selected, hasNu
     >
       {options.map((option, index) => (
         <button
-          key={option.label}
+          key={option.id ?? option.label}
           className={`menu-option ${index === marked ? "marked" : ""}`}
           type="button"
           role="option"

@@ -4,11 +4,27 @@ import { applyServerMessage } from "./apply-server-message.ts";
 import type { Conversation } from "./conversation.ts";
 import type { Exchange } from "./exchange.ts";
 import { joinDrafts } from "./join-drafts.ts";
+import { restoreExchange } from "./restore-exchange.ts";
 
 export function updateConversation(conversation: Conversation, message: ServerMessage, now: number): Conversation {
   switch (message.type) {
     case MessageType.InputTakenBack:
       return returnToInput(conversation, conversation.exchanges.find(({ id }) => id === message.exchangeId));
+    case MessageType.SessionList: {
+      const { projectFolder, sessions } = message;
+      return { projectFolder, sessions, startProblem: conversation.startProblem, exchanges: [], draft: "" };
+    }
+    case MessageType.SessionUnreadable:
+      return { ...conversation, startProblem: message.message };
+    case MessageType.SessionOpened: {
+      const { title, history } = message;
+      return {
+        projectFolder: conversation.projectFolder,
+        session: { title, isFresh: history.length === 0 },
+        exchanges: history.map(restoreExchange).reverse(),
+        draft: "",
+      };
+    }
     case MessageType.Settings:
       return { ...conversation, settings: message.settings, problem: message.problem };
     case MessageType.Suggestion:

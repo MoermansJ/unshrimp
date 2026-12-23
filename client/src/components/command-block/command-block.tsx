@@ -27,14 +27,14 @@ function stateOf(outcome: CommandOutcome | undefined): string {
   if (outcome === undefined) {
     return "running";
   }
-  if (outcome.kind === CommandOutcomeKind.Stopped) {
-    return "stopped";
+  if (outcome.kind !== CommandOutcomeKind.Exited) {
+    return outcome.kind;
   }
   return outcome.exitCode === 0 ? "succeeded" : "failed";
 }
 
 function describe(outcome: CommandOutcome | undefined): string {
-  if (outcome === undefined || outcome.kind === CommandOutcomeKind.Stopped) {
+  if (outcome?.kind !== CommandOutcomeKind.Exited) {
     return stateOf(outcome);
   }
   return outcome.exitCode === 0 ? "exit code 0" : `failed · exit code ${outcome.exitCode}`;

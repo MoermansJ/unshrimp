@@ -21,20 +21,21 @@ const PREVIEWED_KINDS: ReadonlySet<ExchangePartKind> = new Set([
   ExchangePartKind.Command,
 ]);
 
-export function summarizeSession(exchanges: Exchange[]): SessionSummary {
+export function summarizeSession(exchanges: Exchange[], knownTitle?: string): SessionSummary {
   const newest = exchanges.at(0);
   const first = exchanges.at(-1);
   if (newest === undefined || first === undefined) {
     return { title: "New session", status: SessionStatus.Ready, preview: "Send a message to start" };
   }
 
+  const title = knownTitle ?? first.prompt;
   const waiting = exchanges.flatMap(waitingRequests).at(0);
   if (waiting?.kind === ExchangePartKind.Approval) {
     const preview = `${describeRequest(waiting.action)} Waiting for approval`;
-    return { title: first.prompt, status: SessionStatus.NeedsYou, preview };
+    return { title, status: SessionStatus.NeedsYou, preview };
   }
   if (waiting?.kind === ExchangePartKind.Question) {
-    return { title: first.prompt, status: SessionStatus.AsksYou, preview: waiting.questions[0].text };
+    return { title, status: SessionStatus.AsksYou, preview: waiting.questions[0].text };
   }
 
   const active =
@@ -42,7 +43,7 @@ export function summarizeSession(exchanges: Exchange[]): SessionSummary {
     exchanges.find((exchange) => exchange.status !== ExchangeStatus.Background) ??
     newest;
   return {
-    title: first.prompt,
+    title,
     status: SESSION_STATUS_BY_EXCHANGE_STATUS[active.status],
     preview: lastLineOf(active) || active.prompt,
   };

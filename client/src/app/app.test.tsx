@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApprovalActionKind } from "../domain/approval/approval-action-kind.ts";
 import { CommandOutcomeKind } from "../domain/command/command-outcome-kind.ts";
@@ -41,7 +41,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   vi.stubGlobal("WebSocket", FakeWebSocket);
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
   render(<App />);
+  receive({ type: MessageType.SessionList, projectFolder: "C:\\demo", sessions: [] });
+  receive({ type: MessageType.SessionOpened, history: [] });
 });
 
 afterEach(() => {
@@ -289,7 +294,7 @@ function wait(milliseconds: number): void {
 }
 
 function press(key: string): void {
-  fireEvent.keyDown(document.querySelector("textarea")!, { key });
+  fireEvent.keyDown(document.querySelector("textarea") ?? document.body, { key });
 }
 
 function promptsSent(): string[] {
@@ -503,18 +508,19 @@ function showSettings(current: ModelChoice, effort?: EffortLevel, more: Partial<
   receive({ type: MessageType.Settings, settings, problem });
 }
 
-function optionNames(): (string | null)[] {
-  return screen.getAllByRole("option").map((option) => option.querySelector(".menu-label")!.textContent);
+function optionNames(list: string): (string | null)[] {
+  const options = within(screen.getByRole("listbox", { name: list })).getAllByRole("option");
+  return options.map((option) => option.querySelector(".menu-label")!.textContent);
 }
 
 test("the approval mode control shows the mode that is really active (BR-014, TS-039, TS-042)", () => {
   showSettings(modelA, High);
   fireEvent.click(screen.getByRole("button", { name: "Approval mode: Ask first" }));
-  expect(optionNames()).toEqual(["Ask first", "Accept edits", "Plan"]);
+  expect(optionNames("Approval mode")).toEqual(["Ask first", "Accept edits", "Plan"]);
   press("ArrowDown");
   press("Enter");
   expect(FakeWebSocket.latest.sent).toEqual([{ type: MessageType.ChooseMode, mode: ApprovalMode.AcceptEdits }]);
-  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.queryByRole("listbox", { name: "Approval mode" })).toBeNull();
   expect(screen.getByRole("button", { name: "Approval mode: Ask first" })).toBeTruthy();
 
   showSettings(modelA, High, {}, "The approval mode could not be changed.");
@@ -532,9 +538,9 @@ test("offers only the effort levels that the model supports (BR-020, BR-021, TS-
 
   showSettings(modelB, High);
   fireEvent.click(screen.getByRole("button", { name: "Effort: High effort" }));
-  expect(optionNames()).toEqual(["Use Claude default", "Low", "Medium", "High"]);
+  expect(optionNames("Effort")).toEqual(["Use Claude default", "Low", "Medium", "High"]);
   press("Escape");
-  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.queryByRole("listbox", { name: "Effort" })).toBeNull();
 
   showSettings(modelC);
   const effort = screen.getByRole<HTMLButtonElement>("button", { name: "Effort: No effort levels" });
@@ -567,4 +573,126 @@ test("a file that was changed without a card shows its change (TS-039)", () => {
   receive({ type: MessageType.FileChanged, exchangeId, action });
   const reply = screen.getByRole("article").textContent;
   expect(reply).toContain("notes.txt- red+ blue");
+});
+
+const listings = [
+  { id: "s2", title: "Add tooltip", lastUsedAt: Date.now() - 3_600_000 },
+  { id: "s1", title: "Fix login", lastUsedAt: Date.now() - 86_400_000 },
+];
+
+function showStart(sessions = listings): void {
+  receive({ type: MessageType.SessionList, projectFolder: "C:\\demo", sessions });
+}
+
+test("the start screen offers a fresh session and the earlier ones (TS-001, TS-005)", () => {
+  showStart();
+  expect(screen.getByText("C:\\demo")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(optionNames("Earlier sessions")).toEqual(["Add tooltip", "Fix login"]);
+  expect(screen.getAllByRole("option")[1].textContent).toContain("Last used yesterday");
+  press("Enter");
+  press("ArrowDown");
+  press("ArrowDown");
+  press("Enter");
+  expect(FakeWebSocket.latest.sent).toEqual([
+    { type: MessageType.OpenSession },
+    { type: MessageType.OpenSession, sessionId: "s1" },
+  ]);
+
+  showStart([]);
+  expect(screen.getByText("There are no earlier sessions in this project.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start a fresh session" })).toBeTruthy();
+});
+
+test("an earlier session shows what happened in it, newest first (TS-002)", () => {
+  showStart();
+  const e2 = { exchangeId: "e2", commandId: "e2" };
+  const history = [
+    {
+      id: "e1",
+      input: "Remember the number 42",
+      startedAt: 0,
+      finishedAt: 2000,
+      messages: [
+        { type: MessageType.ReplyChunk, exchangeId: "e1", text: "\n\nNoted." } as const,
+        { type: MessageType.ReplyComplete, exchangeId: "e1" } as const,
+      ],
+    },
+    {
+      id: "e2",
+      input: "!echo hello",
+      startedAt: 3000,
+      finishedAt: 3000,
+      messages: [
+        { type: MessageType.CommandStarted, ...e2, command: "echo hello" } as const,
+        { type: MessageType.CommandOutput, ...e2, text: "hello" } as const,
+        { type: MessageType.CommandEnded, ...e2, outcome: { kind: CommandOutcomeKind.Ended } } as const,
+      ],
+    },
+  ];
+  receive({ type: MessageType.SessionOpened, title: "Fix login", history });
+  const [newest, older] = screen.getAllByRole("article");
+  expect(newest.textContent).toContain("echo hello");
+  expect(newest.textContent).toContain("ended");
+  expect(older.textContent).toContain("Noted.");
+  expect(screen.getByTitle("Fix login")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("done");
+  expect(document.activeElement).toBe(screen.getByLabelText("Message"));
+  expect(screen.queryByRole("option")).toBeNull();
+});
+
+test("says when a session cannot be read (TS-006)", () => {
+  receive({ type: MessageType.SessionUnreadable, message: "This session cannot be read." });
+  showStart();
+  expect(screen.getByRole("alert").textContent).toBe("This session cannot be read.");
+  receive({ type: MessageType.SessionOpened, history: [] });
+  showStart();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a busy session is only left after confirmation (BR-003, TS-004)", () => {
+  const exchangeId = send("Run: echo hi");
+  ask(exchangeId, "r1", "echo hi");
+  fireEvent.click(screen.getByRole("button", { name: "New session" }));
+  press("Escape");
+  expect(answers()).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(FakeWebSocket.latest.sent).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "New session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop everything and leave" }));
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.LeaveSession });
+});
+
+test("a quiet session is left at once (TS-051)", () => {
+  receive({ type: MessageType.ReplyComplete, exchangeId: send("hi") });
+  fireEvent.click(screen.getByRole("button", { name: "New session" }));
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.LeaveSession });
+  showStart();
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("the browser warns before closing the page, but only while something is going on (BR-003, TS-019)", () => {
+  const isWarned = () => !fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  expect(isWarned()).toBe(false);
+  const exchangeId = send("!npm run dev");
+  expect(isWarned()).toBe(true);
+  receive({ type: MessageType.CommandStarted, exchangeId, commandId: "c1", command: "npm run dev" });
+  receive({ type: MessageType.CommandInBackground, exchangeId });
+  expect(isWarned()).toBe(true);
+  receive({ type: MessageType.CommandEnded, exchangeId, commandId: "c1", outcome: { kind: CommandOutcomeKind.Stopped } });
+  expect(isWarned()).toBe(false);
+});
+
+test("an empty session offers starting options, and choosing one sends nothing (BR-034, TS-070)", () => {
+  expect(optionNames("Starting options")).toEqual(["Explain this project", "Suggest what to work on next", "Run a command with !"]);
+  press("ArrowUp");
+  press("Enter");
+  const input = screen.getByLabelText<HTMLTextAreaElement>("Message");
+  expect(input.value).toBe("!");
+  expect(FakeWebSocket.latest.sent).toEqual([]);
+  fireEvent.change(input, { target: { value: "!dir" } });
+  expect(screen.queryByRole("option")).toBeNull();
 });

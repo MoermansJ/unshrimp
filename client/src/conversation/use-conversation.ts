@@ -30,7 +30,11 @@ export function useConversation(): UseConversationResult {
       setConversation((previous) => updateConversation(previous, message, Date.now()));
     });
     socket.addEventListener("close", () => {
-      setConversation((previous) => ({ ...previous, exchanges: previous.exchanges.map(failIfUnfinished) }));
+      setConversation((previous) => ({
+        ...previous,
+        exchanges: previous.exchanges.map(failIfUnfinished),
+        startProblem: CONNECTION_LOST,
+      }));
     });
 
     const disconnect = () => socket.close();
@@ -57,6 +61,13 @@ export function useConversation(): UseConversationResult {
     socket.send(JSON.stringify(message));
     return true;
   }, []);
+
+  const openSession = useCallback(
+    (sessionId: string | undefined) => void send({ type: MessageType.OpenSession, sessionId }),
+    [send],
+  );
+
+  const leaveSession = useCallback(() => void send({ type: MessageType.LeaveSession }), [send]);
 
   const setDraft = useCallback((draft: string) => setConversation((previous) => ({ ...previous, draft })), []);
 
@@ -133,6 +144,8 @@ export function useConversation(): UseConversationResult {
 
   return {
     ...conversation,
+    openSession,
+    leaveSession,
     setDraft,
     sendInput,
     moveToBackground,
