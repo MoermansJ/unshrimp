@@ -9,6 +9,7 @@ import type { SessionSummary } from "./session-summary.ts";
 const SESSION_STATUS_BY_EXCHANGE_STATUS: Record<ExchangeStatus, SessionStatus> = {
   [ExchangeStatus.Queued]: SessionStatus.Working,
   [ExchangeStatus.Working]: SessionStatus.Working,
+  [ExchangeStatus.Background]: SessionStatus.Working,
   [ExchangeStatus.Complete]: SessionStatus.Done,
   [ExchangeStatus.Stopped]: SessionStatus.Done,
   [ExchangeStatus.Failed]: SessionStatus.Error,
@@ -36,7 +37,10 @@ export function summarizeSession(exchanges: Exchange[]): SessionSummary {
     return { title: first.prompt, status: SessionStatus.AsksYou, preview: waiting.questions[0].text };
   }
 
-  const active = exchanges.findLast((exchange) => exchange.status === ExchangeStatus.Working) ?? newest;
+  const active =
+    exchanges.findLast((exchange) => exchange.status === ExchangeStatus.Working) ??
+    exchanges.find((exchange) => exchange.status !== ExchangeStatus.Background) ??
+    newest;
   return {
     title: first.prompt,
     status: SESSION_STATUS_BY_EXCHANGE_STATUS[active.status],

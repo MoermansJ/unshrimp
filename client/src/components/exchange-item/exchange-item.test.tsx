@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ApprovalStatus } from "../../conversation/approval-status.ts";
 import type { CommandPart } from "../../conversation/command-part.ts";
+import { ExchangeKind } from "../../conversation/exchange-kind.ts";
 import { ExchangePartKind } from "../../conversation/exchange-part-kind.ts";
 import { ExchangeStatus } from "../../conversation/exchange-status.ts";
 import type { Exchange } from "../../conversation/exchange.ts";
@@ -11,6 +12,7 @@ import { ExchangeItem } from "./exchange-item.tsx";
 
 const working: Exchange = {
   id: "e1",
+  kind: ExchangeKind.Prompt,
   prompt: "commit and push",
   parts: [{ kind: ExchangePartKind.Text, text: "Pushed" }],
   status: ExchangeStatus.Working,

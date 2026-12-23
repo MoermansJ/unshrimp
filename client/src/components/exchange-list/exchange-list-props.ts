@@ -8,6 +8,7 @@ export interface ExchangeListProps {
   waiting: RequestPart[];
   questionRef: Ref<QuestionCardHandle>;
   hasQuestionKeys: boolean;
+  onStop: (exchangeId: string) => void;
   onTakeBack: (exchangeId: string) => void;
   onType: () => void;
   onApproval: (requestId: string, approved: boolean) => void;

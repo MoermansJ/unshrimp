@@ -1,5 +1,7 @@
 import { useRef } from "react";
 import { useApprovalShortcuts } from "../components/approval-card/use-approval-shortcuts.ts";
+import { BackgroundButton } from "../components/background-button/background-button.tsx";
+import { useBackgroundShortcut } from "../components/background-button/use-background-shortcut.ts";
 import { ExchangeList } from "../components/exchange-list/exchange-list.tsx";
 import { PromptInput } from "../components/prompt-input/prompt-input.tsx";
 import type { QuestionCardHandle } from "../components/question-card/question-card-handle.ts";
@@ -8,8 +10,10 @@ import { StopButton } from "../components/stop-button/stop-button.tsx";
 import { useStopShortcut } from "../components/stop-button/use-stop-shortcut.ts";
 import { SuggestionMenu } from "../components/suggestion-menu/suggestion-menu.tsx";
 import { TitleBar } from "../components/title-bar/title-bar.tsx";
+import { ExchangeKind } from "../conversation/exchange-kind.ts";
 import { ExchangePartKind } from "../conversation/exchange-part-kind.ts";
 import { ExchangeStatus } from "../conversation/exchange-status.ts";
+import { readCommand } from "../conversation/read-command.ts";
 import { useConversation } from "../conversation/use-conversation.ts";
 import { waitingRequests } from "../conversation/waiting-requests.ts";
 import { useReplyMode } from "../reply-mode/use-reply-mode.ts";
@@ -17,12 +21,13 @@ import { summarizeSession } from "../session/summarize-session.ts";
 
 export function App() {
   const conversation = useConversation();
-  const { exchanges, draft, setAsideDraft, suggestion, setDraft, takeBack, stop } = conversation;
+  const { exchanges, draft, setAsideDraft, suggestion, setDraft, takeBack, stop, moveToBackground } = conversation;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const questionRef = useRef<QuestionCardHandle>(null);
   const waiting = exchanges.toReversed().flatMap(waitingRequests);
   const [firstRequest] = waiting;
   const working = exchanges.find((exchange) => exchange.status === ExchangeStatus.Working);
+  const runningCommand = working?.kind === ExchangeKind.Command ? working : undefined;
   const queued = exchanges.find((exchange) => exchange.status === ExchangeStatus.Queued);
   const isReplying = setAsideDraft !== undefined;
   const canSuggest = draft === "" && exchanges[0]?.id === suggestion?.exchangeId;
@@ -32,6 +37,7 @@ export function App() {
     conversation.answerApproval,
   );
   useStopShortcut(firstRequest === undefined ? working?.id : undefined, stop);
+  useBackgroundShortcut(runningCommand?.id, moveToBackground);
   useReplyMode(
     firstRequest?.kind === ExchangePartKind.Question ? firstRequest.requestId : undefined,
     conversation.startReply,
@@ -53,11 +59,11 @@ export function App() {
   }
 
   function submit(text: string): void {
-    if (isReplying && questionRef.current !== null) {
+    if (isReplying && readCommand(text) === undefined && questionRef.current !== null) {
       questionRef.current.answer(text);
       setDraft("");
     } else {
-      conversation.sendPrompt(text);
+      conversation.sendInput(text);
     }
   }
 
@@ -72,7 +78,12 @@ export function App() {
               value={draft}
               isReplying={isReplying}
               inputRef={inputRef}
-              controls={working && <StopButton hasShortcut={!firstRequest} onStop={() => stop(working.id)} />}
+              controls={
+                <>
+                  {working && <StopButton hasShortcut={!firstRequest} onStop={() => stop(working.id)} />}
+                  {runningCommand && <BackgroundButton onMove={() => moveToBackground(runningCommand.id)} />}
+                </>
+              }
               onChange={setDraft}
               onSubmit={submit}
               onTakeBack={() => queued && takeBackIntoInput(queued.id)}
@@ -85,6 +96,7 @@ export function App() {
               waiting={waiting}
               questionRef={questionRef}
               hasQuestionKeys={isReplying && draft === ""}
+              onStop={stop}
               onTakeBack={takeBackIntoInput}
               onType={focusInput}
               onApproval={conversation.answerApproval}

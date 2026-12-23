@@ -4,6 +4,7 @@ import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import { ApprovalStatus } from "./approval-status.ts";
 import { applyServerMessage } from "./apply-server-message.ts";
+import { ExchangeKind } from "./exchange-kind.ts";
 import { ExchangePartKind } from "./exchange-part-kind.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
@@ -11,13 +12,14 @@ import type { Exchange } from "./exchange.ts";
 const exchangeId = "newest";
 const older: Exchange = {
   id: "older",
+  kind: ExchangeKind.Prompt,
   prompt: "What's 2+2?",
   parts: [{ kind: ExchangePartKind.Text, text: "4." }],
   status: ExchangeStatus.Complete,
   startedAt: 0,
   finishedAt: 1000,
 };
-const newest: Exchange = { id: exchangeId, prompt: "Run it", parts: [], status: ExchangeStatus.Working, startedAt: 2000 };
+const newest: Exchange = { id: exchangeId, kind: ExchangeKind.Prompt, prompt: "Run it", parts: [], status: ExchangeStatus.Working, startedAt: 2000 };
 const action = { kind: ApprovalActionKind.Command, command: "echo hi > hi.txt" } as const;
 const request: ServerMessage = { type: MessageType.ApprovalRequest, exchangeId, requestId: "r1", action };
 

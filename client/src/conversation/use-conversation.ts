@@ -3,10 +3,13 @@ import type { ClientMessage } from "../domain/message/client-message.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Conversation } from "./conversation.ts";
+import { ExchangeKind } from "./exchange-kind.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
 import { failExchange } from "./fail-exchange.ts";
+import { holdsUpQueue } from "./holds-up-queue.ts";
 import { isUnfinished } from "./is-unfinished.ts";
+import { readCommand } from "./read-command.ts";
 import { updateConversation } from "./update-conversation.ts";
 import type { UseConversationResult } from "./use-conversation-result.ts";
 
@@ -28,7 +31,18 @@ export function useConversation(): UseConversationResult {
       setConversation((previous) => ({ ...previous, exchanges: previous.exchanges.map(failIfUnfinished) }));
     });
 
+    const disconnect = () => socket.close();
+    const reloadWhenRestored = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        location.reload();
+      }
+    };
+    window.addEventListener("pagehide", disconnect);
+    window.addEventListener("pageshow", reloadWhenRestored);
+
     return () => {
+      window.removeEventListener("pagehide", disconnect);
+      window.removeEventListener("pageshow", reloadWhenRestored);
       socket.close();
     };
   }, []);
@@ -44,13 +58,22 @@ export function useConversation(): UseConversationResult {
 
   const setDraft = useCallback((draft: string) => setConversation((previous) => ({ ...previous, draft })), []);
 
-  const sendPrompt = useCallback(
+  const sendInput = useCallback(
     (text: string) => {
+      const command = readCommand(text);
+      if (command === "") {
+        return;
+      }
       const id = crypto.randomUUID();
-      const isSent = send({ type: MessageType.Prompt, exchangeId: id, text });
+      const isSent = send(
+        command === undefined
+          ? { type: MessageType.Prompt, exchangeId: id, text }
+          : { type: MessageType.RunCommand, exchangeId: id, command },
+      );
+      const kind = command === undefined ? ExchangeKind.Prompt : ExchangeKind.Command;
       setConversation(({ exchanges, setAsideDraft }) => {
-        const status = exchanges.some(isUnfinished) ? ExchangeStatus.Queued : ExchangeStatus.Working;
-        const exchange: Exchange = { id, prompt: text, parts: [], status, startedAt: Date.now() };
+        const status = exchanges.some(holdsUpQueue) ? ExchangeStatus.Queued : ExchangeStatus.Working;
+        const exchange: Exchange = { id, kind, prompt: text, parts: [], status, startedAt: Date.now() };
         return { exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges], draft: "", setAsideDraft };
       });
     },
@@ -58,6 +81,11 @@ export function useConversation(): UseConversationResult {
   );
 
   const takeBack = useCallback((exchangeId: string) => void send({ type: MessageType.TakeBack, exchangeId }), [send]);
+
+  const moveToBackground = useCallback(
+    (exchangeId: string) => void send({ type: MessageType.MoveToBackground, exchangeId }),
+    [send],
+  );
 
   const stop = useCallback((exchangeId: string) => void send({ type: MessageType.Stop, exchangeId }), [send]);
 
@@ -86,7 +114,8 @@ export function useConversation(): UseConversationResult {
   return {
     ...conversation,
     setDraft,
-    sendPrompt,
+    sendInput,
+    moveToBackground,
     takeBack,
     stop,
     answerApproval,

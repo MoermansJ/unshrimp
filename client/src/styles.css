@@ -659,6 +659,8 @@ body {
 }
 
 .command-line {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   min-width: 0;
   color: var(--text-strong);
 }
@@ -685,9 +687,28 @@ body {
 }
 
 .command-output {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   padding: 8px 12px;
   border-top: 1px solid var(--line);
   color: var(--text-dim);
+}
+
+.typed-command {
+  padding: 4px 16px;
+}
+
+.command-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
 }
 
 .exchange-meta {

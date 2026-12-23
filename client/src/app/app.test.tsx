@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApprovalActionKind } from "../domain/approval/approval-action-kind.ts";
+import { CommandOutcomeKind } from "../domain/command/command-outcome-kind.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Question } from "../domain/question/question.ts";
@@ -49,7 +50,7 @@ function send(text: string): string {
   const input = screen.getByLabelText("Message");
   fireEvent.change(input, { target: { value: text } });
   fireEvent.keyDown(input, { key: "Enter" });
-  return FakeWebSocket.latest.sent.at(-1)!.exchangeId;
+  return FakeWebSocket.latest.sent.at(-1)?.exchangeId ?? "";
 }
 
 function receive(message: ServerMessage): void {
@@ -416,4 +417,69 @@ test("a suggested prompt is only filled in, never sent by itself (BR-034, TS-069
   send("run the tests again");
   expect(promptsSent()).toEqual(["Fix login", "run the tests again"]);
   expect(screen.queryByRole("option")).toBeNull();
+});
+
+function finishCommand(exchangeId: string, exitCode: number): void {
+  const outcome = { kind: CommandOutcomeKind.Exited, exitCode } as const;
+  receive({ type: MessageType.CommandEnded, exchangeId, commandId: exchangeId, outcome });
+}
+
+function startCommand(exchangeId: string, command: string, text: string): void {
+  receive({ type: MessageType.InputStarted, exchangeId });
+  receive({ type: MessageType.CommandStarted, exchangeId, commandId: exchangeId, command });
+  receive({ type: MessageType.CommandOutput, exchangeId, commandId: exchangeId, text });
+}
+
+test("input that starts with ! goes to the shell, also while a question is open (BR-006, TS-010)", () => {
+  const exchangeId = send("Ask me");
+  wait(1000);
+  askQuestion(exchangeId, "r1", color);
+  const input = document.querySelector("textarea")!;
+  fireEvent.change(input, { target: { value: "! echo hello" } });
+  press("Enter");
+  expect(FakeWebSocket.latest.sent.at(-1)).toMatchObject({ type: MessageType.RunCommand, command: "echo hello" });
+  expect(givenAnswers()).toEqual([]);
+});
+
+test("an exclamation mark without a command does nothing (TS-014)", () => {
+  send("!");
+  expect(FakeWebSocket.latest.sent).toEqual([]);
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+test("a typed command shows its output, exit code and that Claude gets it (BR-013, TS-010, TS-022, TS-030)", () => {
+  const exchangeId = send("!npm test");
+  startCommand(exchangeId, "npm test", "2 failed\r\n");
+  const block = screen.getByRole("region", { name: "Command" });
+  expect(block.textContent).toContain("$ npm testrunning2 failed");
+  finishCommand(exchangeId, 3);
+  expect(block.textContent).toContain("failed · exit code 3");
+  expect(block.textContent).toContain("Claude gets this with your next prompt");
+  expect(screen.getByRole("status").textContent).toBe("done");
+  send("Fix this");
+  expect(block.textContent).toContain("Shared with Claude");
+});
+
+test("a typed command can move to the background and still be stopped from its block (TS-021)", () => {
+  const exchangeId = send("!npm run dev");
+  startCommand(exchangeId, "npm run dev", "ready");
+  const next = send("!pwd");
+  expect(screen.getByText("queued")).toBeTruthy();
+  fireEvent.keyDown(document.querySelector("textarea")!, { key: "b", ctrlKey: true });
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.MoveToBackground, exchangeId });
+
+  receive({ type: MessageType.CommandInBackground, exchangeId });
+  startCommand(next, "pwd", "C:\\demo");
+  finishCommand(next, 0);
+  receive({ type: MessageType.CommandOutput, exchangeId, commandId: exchangeId, text: "\nGET /" });
+  const [, server] = screen.getAllByRole("region", { name: "Command" });
+  expect(server!.textContent).toContain("running in the background");
+  expect(server!.textContent).toContain("GET /");
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.Stop, exchangeId });
+});
+
+test("disconnects as soon as the page is left, so that everything stops (BR-009, TS-019)", () => {
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  expect(FakeWebSocket.latest.readyState).toBe(3);
 });

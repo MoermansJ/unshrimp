@@ -4,7 +4,7 @@ import type { CommandOutcome } from "../../domain/command/command-outcome.ts";
 import type { CommandBlockProps } from "./command-block-props.ts";
 import { terminalText } from "./terminal-text.ts";
 
-export function CommandBlock({ part }: CommandBlockProps) {
+export function CommandBlock({ part, isInBackground = false, children }: CommandBlockProps) {
   const { command, output, outcome } = part;
   const text = useMemo(() => terminalText(output), [output]);
 
@@ -15,9 +15,10 @@ export function CommandBlock({ part }: CommandBlockProps) {
           <span className="action-mark">$ </span>
           {command}
         </span>
-        <span className="command-state">{describe(outcome)}</span>
+        <span className="command-state">{isInBackground ? "running in the background" : describe(outcome)}</span>
       </div>
       {text !== "" && <div className="command-output">{text}</div>}
+      {children && <div className="command-foot">{children}</div>}
     </section>
   );
 }

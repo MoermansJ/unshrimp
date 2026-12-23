@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { MessageType } from "../domain/message/message-type.ts";
+import { ExchangeKind } from "./exchange-kind.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
 import { updateConversation } from "./update-conversation.ts";
 
-const working: Exchange = { id: "e1", prompt: "one", parts: [], status: ExchangeStatus.Working, startedAt: 0 };
+const working: Exchange = { id: "e1", kind: ExchangeKind.Prompt, prompt: "one", parts: [], status: ExchangeStatus.Working, startedAt: 0 };
 const queued: Exchange = { ...working, id: "e2", prompt: "Delete the logs", status: ExchangeStatus.Queued };
 const takenBack = { type: MessageType.InputTakenBack, exchangeId: "e2" } as const;
 

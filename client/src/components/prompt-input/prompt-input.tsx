@@ -43,7 +43,7 @@ export function PromptInput(props: PromptInputProps) {
       </div>
       <div className="message-footer">
         <div className="message-controls">{controls}</div>
-        <div className="message-hint">enter send · shift+enter newline</div>
+        <div className="message-hint">enter {value.startsWith("!") ? "run" : "send"} · shift+enter newline</div>
       </div>
     </div>
   );

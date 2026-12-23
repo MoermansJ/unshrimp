@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { ApprovalCard } from "../approval-card/approval-card.tsx";
 import { ExchangeItem } from "../exchange-item/exchange-item.tsx";
 import { QuestionCard } from "../question-card/question-card.tsx";
+import { TypedCommand } from "../typed-command/typed-command.tsx";
+import { ExchangeKind } from "../../conversation/exchange-kind.ts";
 import { ExchangePartKind } from "../../conversation/exchange-part-kind.ts";
 import { attachMessageSnapping } from "../../scrolling/attach-message-snapping.ts";
 import type { MessageSnapping } from "../../scrolling/message-snapping.ts";
+import { hasReachedClaude } from "../../conversation/has-reached-claude.ts";
 import type { ExchangeListProps } from "./exchange-list-props.ts";
 
 const SCROLLED_AWAY_PX = 80;
 
 export function ExchangeList(props: ExchangeListProps) {
-  const { exchanges, waiting, questionRef, hasQuestionKeys, onTakeBack, onType, onApproval, onAnswer } = props;
+  const { exchanges, waiting, questionRef, hasQuestionKeys, onStop, onTakeBack, onType, onApproval, onAnswer } = props;
   const listRef = useRef<HTMLDivElement>(null);
   const snappingRef = useRef<MessageSnapping>(null);
   const [scrolledAway, setScrolledAway] = useState(false);
@@ -49,9 +52,18 @@ export function ExchangeList(props: ExchangeListProps) {
             />
           ),
         )}
-        {exchanges.map((exchange) => (
-          <ExchangeItem key={exchange.id} exchange={exchange} onTakeBack={onTakeBack} />
-        ))}
+        {exchanges.map((exchange, index) =>
+          exchange.kind === ExchangeKind.Command && exchange.parts.length > 0 ? (
+            <TypedCommand
+              key={exchange.id}
+              exchange={exchange}
+              isShared={exchanges.slice(0, index).some(hasReachedClaude)}
+              onStop={onStop}
+            />
+          ) : (
+            <ExchangeItem key={exchange.id} exchange={exchange} onTakeBack={onTakeBack} />
+          ),
+        )}
       </div>
       {scrolledAway && !isFollowing && (
         <button className="jump-to-newest" type="button" onClick={() => snappingRef.current?.jumpToNewest()}>

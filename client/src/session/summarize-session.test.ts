@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { ApprovalStatus } from "../conversation/approval-status.ts";
+import { ExchangeKind } from "../conversation/exchange-kind.ts";
 import { ExchangePartKind } from "../conversation/exchange-part-kind.ts";
 import { ExchangeStatus } from "../conversation/exchange-status.ts";
 import type { Exchange } from "../conversation/exchange.ts";
@@ -8,7 +9,7 @@ import { SessionStatus } from "./session-status.ts";
 import { summarizeSession } from "./summarize-session.ts";
 
 function exchange(status: ExchangeStatus, overrides: Partial<Exchange> = {}): Exchange {
-  return { id: "e", prompt: "Fix login", parts: [], status, startedAt: 0, ...overrides };
+  return { id: "e", kind: ExchangeKind.Prompt, prompt: "Fix login", parts: [], status, startedAt: 0, ...overrides };
 }
 
 function text(value: string) {
