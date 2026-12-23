@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { HookInput, Options } from "@anthropic-ai/claude-agent-sdk";
 import { FakeClaude } from "./fake-claude.ts";
+import { CommandOutcomeKind } from "../../../domain/command/command-outcome-kind.ts";
 import { ApprovalActionKind } from "../../../domain/approval/approval-action-kind.ts";
 import { AgentEventKind } from "../../../usecase/port/outbound/agent-event/agent-event-kind.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
@@ -118,6 +119,14 @@ test("a queued prompt can be taken back until Claude starts it (TS-034)", async 
   assert.deepEqual(claude.calls, ["cancel p2"]);
 });
 
+test("a prompt that has not reached Claude yet can be taken back too", async () => {
+  const claude = new FakeClaude();
+  claude.refusedCancels = 1;
+  claude.session.send("p1", "one");
+  assert.equal(await claude.session.takeBack("p1"), true);
+  assert.deepEqual(claude.calls, ["cancel p1", "cancel p1"]);
+});
+
 async function beforeToolUse(options: Options, tool: string, input: object = {}, extra: object = {}) {
   const hook = options.hooks!.PreToolUse![0]!.hooks[0]!;
   const event = { hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: "t1", ...extra };
@@ -215,4 +224,18 @@ test("ends Claude when the page closes (BR-009)", async () => {
   assert.equal(claude.options[0]!.abortController!.signal.aborted, true);
   await claude.end(new Error("aborted"));
   assert.deepEqual(claude.events, []);
+});
+
+test("reports a command from its approval to its exit code (TS-023)", async () => {
+  const { claude, options } = working(async () => true);
+  await beforeToolUse(options, "Bash", { command: "exit 3" });
+  assert.deepEqual(claude.events, []);
+  await options.canUseTool!("Bash", { command: "exit 3" }, { signal: open, toolUseID: "t1", requestId: "q1" });
+  const content = [{ type: "tool_result", tool_use_id: "t1", content: "Exit code 3\nbye", is_error: true }];
+  await claude.emit({ type: "user", message: { role: "user", content }, tool_use_result: "Error: Exit code 3\nbye" });
+  assert.deepEqual(claude.events, [
+    { kind: AgentEventKind.CommandStarted, commandId: "t1", command: "exit 3" },
+    { kind: AgentEventKind.CommandOutput, commandId: "t1", text: "bye" },
+    { kind: AgentEventKind.CommandEnded, commandId: "t1", outcome: { kind: CommandOutcomeKind.Exited, exitCode: 3 } },
+  ]);
 });

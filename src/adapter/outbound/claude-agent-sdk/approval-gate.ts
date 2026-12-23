@@ -1,4 +1,5 @@
 import type { CanUseTool, HookCallback, HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
+import type { ApprovalAction } from "../../../domain/approval/approval-action.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
 import { changesNothing } from "./changes-nothing.ts";
 import { describeAction } from "./describe-action.ts";
@@ -14,6 +15,7 @@ export class ApprovalGate {
   constructor(
     private readonly requestApproval: RequestApproval,
     private readonly interruptClaude: () => void,
+    private readonly onActionStart: (toolUseId: string, action: ApprovalAction) => void,
   ) {}
 
   wasDeclined(toolUseId: string): boolean {
@@ -22,6 +24,7 @@ export class ApprovalGate {
 
   readonly canUseTool: CanUseTool = async (tool, input, { toolUseID }) => {
     if (this.approvedInputs.get(toolUseID) === JSON.stringify(input) || (await this.ask(tool, input, toolUseID))) {
+      this.onActionStart(toolUseID, describeAction(tool, input));
       return { behavior: SdkPermissionBehavior.Allow, updatedInput: input };
     }
     return { behavior: SdkPermissionBehavior.Deny, message: DECLINED_MESSAGE, interrupt: true };

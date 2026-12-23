@@ -11,7 +11,7 @@ export class FakeClaude {
   readonly calls: string[] = [];
   readonly session: ClaudeSession;
   stillQueued: string[] = [];
-  canCancel = true;
+  refusedCancels = 0;
   private readonly messages: (SDKMessage | Error | undefined)[] = [];
   private wake: () => void = () => {};
 
@@ -43,7 +43,7 @@ export class FakeClaude {
     this.options.push(options);
     void this.collect(prompts);
     const interrupt = async () => (this.calls.push("interrupt"), { still_queued: this.stillQueued });
-    const cancelAsyncMessage = async (id: string) => (this.calls.push(`cancel ${id}`), this.canCancel);
+    const cancelAsyncMessage = async (id: string) => (this.calls.push(`cancel ${id}`), this.refusedCancels-- <= 0);
     return { [Symbol.asyncIterator]: () => this.stream(), interrupt, cancelAsyncMessage } as ClaudeQuery;
   }
 
