@@ -332,7 +332,7 @@ function toolResult(id: string, isError = false) {
   return { type: "user", message: { role: "user", content } };
 }
 
-test("Accept edits changes files without a card and shows the change, but asks for the rest (BR-015, TS-039)", async () => {
+test("Accept edits changes files without a card and shows the change, but asks for the rest (BR-010, BR-015, TS-039, TS-074)", async () => {
   const asked: unknown[] = [];
   const { claude, options } = working(async (action) => (asked.push(action.kind), true));
   await claude.session.setMode(ApprovalMode.AcceptEdits);
@@ -367,6 +367,15 @@ test("Plan changes no file, and Claude cannot leave it (BR-014, TS-040)", async 
   assert.equal(decision?.permissionDecision, "deny");
   assert.equal(goesOn, undefined);
   assert.ok(options.disallowedTools?.includes("ExitPlanMode") && options.disallowedTools.includes("EnterPlanMode"));
+});
+
+test("a command in Plan still needs approval (BR-010, TS-075)", async () => {
+  const asked: unknown[] = [];
+  const { claude, options } = working(async (action) => (asked.push(action), false));
+  await claude.session.setMode(ApprovalMode.Plan);
+  const { decision } = await beforeToolUse(options, "Bash", { command: "npm test" });
+  assert.deepEqual(asked, [{ kind: ApprovalActionKind.Command, command: "npm test" }]);
+  assert.equal(decision?.permissionDecision, "deny");
 });
 
 test("switching the mode does not answer a waiting request (BR-016, TS-041)", async () => {
