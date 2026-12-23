@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { encodeServerMessage } from "./encode.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
 import { ApprovalActionKind } from "../../../domain/approval/approval-action-kind.ts";
+import { CommandOutcomeKind } from "../../../domain/command/command-outcome-kind.ts";
 import type { ServerMessage } from "../../../domain/message/server-message.ts";
 
 test("round-trips every server message variant through JSON", () => {
@@ -51,6 +52,21 @@ test("round-trips every server message variant through JSON", () => {
       action: { kind: ApprovalActionKind.Other, tool: "WebFetch", input: '{"url":"https://example.com"}' },
     },
     { type: MessageType.ApprovalResolved, exchangeId: "e1", requestId: "r1", approved: false },
+    { type: MessageType.ReplyStopped, exchangeId: "e1" },
+    { type: MessageType.CommandStarted, exchangeId: "e1", commandId: "c1", command: "npm test" },
+    { type: MessageType.CommandOutput, exchangeId: "e1", commandId: "c1", text: "\u001b[32m2 passed\u001b[0m\r\n" },
+    {
+      type: MessageType.CommandEnded,
+      exchangeId: "e1",
+      commandId: "c1",
+      outcome: { kind: CommandOutcomeKind.Exited, exitCode: 3 },
+    },
+    {
+      type: MessageType.CommandEnded,
+      exchangeId: "e1",
+      commandId: "c2",
+      outcome: { kind: CommandOutcomeKind.Stopped },
+    },
   ];
   for (const message of messages) {
     assert.deepEqual(JSON.parse(encodeServerMessage(message)), message);

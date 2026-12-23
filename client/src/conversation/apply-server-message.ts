@@ -29,6 +29,11 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
       }
       case MessageType.ToolDenied:
         return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Notice, text: message.message }] };
+      case MessageType.ReplyStopped:
+      case MessageType.CommandStarted:
+      case MessageType.CommandOutput:
+      case MessageType.CommandEnded:
+        return exchange;
       case MessageType.Error:
         return failExchange(exchange, message.message, now);
     }

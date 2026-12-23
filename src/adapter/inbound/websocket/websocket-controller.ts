@@ -37,5 +37,8 @@ async function handleRawMessage(
     case MessageType.ApprovalAnswer:
       conversation.answerApproval(clientMessage.requestId, clientMessage.approved);
       break;
+    case MessageType.Stop:
+      page.send({ type: MessageType.Error, exchangeId: "", message: "stopping is not possible yet" });
+      break;
   }
 }

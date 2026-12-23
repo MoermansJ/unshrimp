@@ -47,6 +47,8 @@ export function parseClientMessage(raw: string): ClientMessage {
         requestId: requireString(record, "requestId"),
         approved: requireBoolean(record, "approved"),
       };
+    case MessageType.Stop:
+      return { type: MessageType.Stop, exchangeId: requireString(record, "exchangeId") };
     default:
       throw new ProtocolError(`unknown message type: ${String(record.type)}`);
   }

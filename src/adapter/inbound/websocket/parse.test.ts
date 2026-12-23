@@ -39,6 +39,20 @@ test("rejects an approval answer without a requestId", () => {
   );
 });
 
+test("parses a stop for one exchange", () => {
+  const msg = parseClientMessage(JSON.stringify({ type: MessageType.Stop, exchangeId: "e1" }));
+  assert.deepEqual(msg, { type: MessageType.Stop, exchangeId: "e1" });
+});
+
+test("rejects a stop that does not say what to stop", () => {
+  for (const exchangeId of [undefined, "", null, 5]) {
+    assert.throws(
+      () => parseClientMessage(JSON.stringify({ type: MessageType.Stop, exchangeId })),
+      ProtocolError
+    );
+  }
+});
+
 test("rejects a message only the server may send", () => {
   assert.throws(
     () =>

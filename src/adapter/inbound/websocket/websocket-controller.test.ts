@@ -35,6 +35,13 @@ test("passes an approval answer on to the conversation", () => {
   assert.deepEqual(calls, [["answer", "r1", false]]);
 });
 
+test("refuses a stop until the conversation can handle it", () => {
+  const { socket, sent, calls } = connect();
+  socket.emit("message", JSON.stringify({ type: MessageType.Stop, exchangeId: "e1" }));
+  assert.deepEqual(calls, []);
+  assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "stopping is not possible yet" }]);
+});
+
 test("sends what the conversation says to the page", () => {
   const { sent, page } = connect();
   page.send({ type: MessageType.ReplyChunk, exchangeId: "e1", text: "Paris" });

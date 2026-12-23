@@ -1,14 +1,22 @@
 import type { ReplyChunkMessage } from "./reply-chunk-message.ts";
 import type { ReplyCompleteMessage } from "./reply-complete-message.ts";
+import type { ReplyStoppedMessage } from "./reply-stopped-message.ts";
 import type { ToolDeniedMessage } from "./tool-denied-message.ts";
 import type { ApprovalRequestMessage } from "./approval-request-message.ts";
 import type { ApprovalResolvedMessage } from "./approval-resolved-message.ts";
+import type { CommandStartedMessage } from "./command-started-message.ts";
+import type { CommandOutputMessage } from "./command-output-message.ts";
+import type { CommandEndedMessage } from "./command-ended-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
   | ReplyChunkMessage
   | ReplyCompleteMessage
+  | ReplyStoppedMessage
   | ToolDeniedMessage
   | ApprovalRequestMessage
   | ApprovalResolvedMessage
+  | CommandStartedMessage
+  | CommandOutputMessage
+  | CommandEndedMessage
   | ErrorMessage;
