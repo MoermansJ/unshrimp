@@ -52,6 +52,17 @@ test("round-trips every server message variant through JSON", () => {
       action: { kind: ApprovalActionKind.Other, tool: "WebFetch", input: '{"url":"https://example.com"}' },
     },
     { type: MessageType.ApprovalResolved, exchangeId: "e1", requestId: "r1", approved: false },
+    {
+      type: MessageType.QuestionRequest,
+      exchangeId: "e1",
+      requestId: "r5",
+      questions: [
+        { text: "Which color?", topic: "Color", options: [{ label: "Blue", description: "Calm" }], allowsSeveral: false },
+      ],
+    },
+    { type: MessageType.QuestionResolved, exchangeId: "e1", requestId: "r5", answers: ["Blue"] },
+    { type: MessageType.QuestionResolved, exchangeId: "e1", requestId: "r6" },
+    { type: MessageType.Suggestion, exchangeId: "e1", text: "run the tests" },
     { type: MessageType.ReplyStopped, exchangeId: "e1" },
     { type: MessageType.InputStarted, exchangeId: "e1" },
     { type: MessageType.InputTakenBack, exchangeId: "e1" },

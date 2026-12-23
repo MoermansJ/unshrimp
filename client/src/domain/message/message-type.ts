@@ -14,5 +14,9 @@ export enum MessageType {
   InputStarted = "input_started",
   InputTakenBack = "input_taken_back",
   TakeBack = "take_back",
+  QuestionRequest = "question_request",
+  QuestionResolved = "question_resolved",
+  Suggestion = "suggestion",
+  QuestionAnswer = "question_answer",
   Error = "error",
 }

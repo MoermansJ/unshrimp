@@ -1,6 +1,7 @@
 import type { ApprovalAction } from "../../domain/approval/approval-action.ts";
 import { MessageType } from "../../domain/message/message-type.ts";
 import type { ServerMessage } from "../../domain/message/server-message.ts";
+import type { Question } from "../../domain/question/question.ts";
 import type { ConversationPort } from "../port/inbound/conversation-port/conversation-port.ts";
 import { AgentEventKind } from "../port/outbound/agent-event/agent-event-kind.ts";
 import type { AgentEvent } from "../port/outbound/agent-event/agent-event.ts";
@@ -9,13 +10,19 @@ import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts"
 import type { PagePort } from "../port/outbound/page-port/page-port.ts";
 import type { ActiveReply } from "./active-reply.ts";
 import { ReplyEnding } from "./reply-ending.ts";
-import { WaitingApprovals } from "./waiting-approvals.ts";
+import { WaitingRequests } from "./waiting-requests.ts";
 
 export class ConversationService implements ConversationPort {
-  private readonly approvals = new WaitingApprovals((message) => this.send(message));
+  private readonly approvals = new WaitingRequests<boolean>(false, (exchangeId, requestId, approved) =>
+    this.send({ type: MessageType.ApprovalResolved, exchangeId, requestId, approved }),
+  );
+  private readonly questions = new WaitingRequests<string[] | undefined>(undefined, (exchangeId, requestId, answers) =>
+    this.send({ type: MessageType.QuestionResolved, exchangeId, requestId, ...(answers && { answers }) }),
+  );
   private readonly session: AgentSession;
   private readonly queuedPrompts: string[] = [];
   private active: ActiveReply | undefined;
+  private canSuggestFor: string | undefined;
   private isClosed = false;
 
   constructor(
@@ -25,6 +32,7 @@ export class ConversationService implements ConversationPort {
     this.session = agent.open({
       onEvent: (event) => this.handleEvent(event),
       requestApproval: (action) => this.requestApproval(action),
+      askUser: (questions) => this.askUser(questions),
     });
   }
 
@@ -51,33 +59,41 @@ export class ConversationService implements ConversationPort {
       return;
     }
     this.active.ending = ReplyEnding.Stopped;
-    this.approvals.declineAll();
+    this.refuseRequests();
     void this.session.stop(exchangeId);
   }
 
   answerApproval(requestId: string, approved: boolean): void {
     if (!this.approvals.has(requestId)) {
-      const message = "there is no request waiting for this answer";
-      this.send({ type: MessageType.Error, exchangeId: "", message });
-      return;
-    }
-    if (approved) {
+      this.rejectAnswer();
+    } else if (approved) {
       this.approvals.settle(requestId, true);
-      return;
+    } else {
+      this.endByRefusal();
     }
-    if (this.active !== undefined) {
-      this.active.ending ??= ReplyEnding.Declined;
+  }
+
+  answerQuestion(requestId: string, answers: string[] | undefined): void {
+    if (!this.questions.has(requestId)) {
+      this.rejectAnswer();
+    } else if (answers === undefined) {
+      this.endByRefusal();
+    } else {
+      this.questions.settle(requestId, answers);
     }
-    this.approvals.declineAll();
   }
 
   close(): void {
     this.isClosed = true;
-    this.approvals.declineAll();
+    this.refuseRequests();
     this.session.close();
   }
 
   private handleEvent(event: AgentEvent): void {
+    if (event.kind === AgentEventKind.Suggestion) {
+      this.suggest(event.text);
+      return;
+    }
     if (this.active === undefined) {
       return;
     }
@@ -116,17 +132,19 @@ export class ConversationService implements ConversationPort {
 
   private begin(exchangeId: string): void {
     this.active = { exchangeId };
+    this.canSuggestFor = undefined;
     this.send({ type: MessageType.InputStarted, exchangeId });
   }
 
   private endReply({ exchangeId, ending }: ActiveReply, failure: string | undefined): void {
     this.active = undefined;
-    this.approvals.declineAll();
+    this.refuseRequests();
     if (ending === ReplyEnding.Stopped) {
       this.send({ type: MessageType.ReplyStopped, exchangeId });
     } else if (ending === undefined && failure !== undefined) {
       this.send({ type: MessageType.Error, exchangeId, message: failure });
     } else {
+      this.canSuggestFor = ending === undefined ? exchangeId : undefined;
       this.send({ type: MessageType.ReplyComplete, exchangeId });
     }
     const next = this.queuedPrompts.shift();
@@ -144,11 +162,51 @@ export class ConversationService implements ConversationPort {
     return true;
   }
 
+  private suggest(text: string): void {
+    if (this.canSuggestFor !== undefined) {
+      this.send({ type: MessageType.Suggestion, exchangeId: this.canSuggestFor, text });
+    }
+  }
+
   private requestApproval(action: ApprovalAction): Promise<boolean> {
-    if (this.isClosed || this.active === undefined || this.active.ending !== undefined) {
+    const exchangeId = this.exchangeThatCanAsk();
+    if (exchangeId === undefined) {
       return Promise.resolve(false);
     }
-    return this.approvals.ask(this.active.exchangeId, action);
+    return this.approvals.ask(exchangeId, (requestId) =>
+      this.send({ type: MessageType.ApprovalRequest, exchangeId, requestId, action }),
+    );
+  }
+
+  private askUser(questions: Question[]): Promise<string[] | undefined> {
+    const exchangeId = this.exchangeThatCanAsk();
+    if (exchangeId === undefined) {
+      return Promise.resolve(undefined);
+    }
+    return this.questions.ask(exchangeId, (requestId) =>
+      this.send({ type: MessageType.QuestionRequest, exchangeId, requestId, questions }),
+    );
+  }
+
+  private exchangeThatCanAsk(): string | undefined {
+    return this.isClosed || this.active?.ending !== undefined ? undefined : this.active?.exchangeId;
+  }
+
+  private endByRefusal(): void {
+    if (this.active !== undefined) {
+      this.active.ending ??= ReplyEnding.Declined;
+    }
+    this.refuseRequests();
+  }
+
+  private refuseRequests(): void {
+    this.approvals.refuseAll();
+    this.questions.refuseAll();
+  }
+
+  private rejectAnswer(): void {
+    const message = "there is no request waiting for this answer";
+    this.send({ type: MessageType.Error, exchangeId: "", message });
   }
 
   private send(message: ServerMessage): void {

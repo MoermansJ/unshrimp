@@ -8,6 +8,7 @@ import { CommandOutcomeKind } from "../../domain/command/command-outcome-kind.ts
 import type { ApprovalRequestMessage } from "../../domain/message/approval-request-message.ts";
 import { MessageType } from "../../domain/message/message-type.ts";
 import type { ServerMessage } from "../../domain/message/server-message.ts";
+import type { Question } from "../../domain/question/question.ts";
 import type { AgentListener } from "../port/outbound/agent-port/agent-listener.ts";
 import { AgentEventKind } from "../port/outbound/agent-event/agent-event-kind.ts";
 
@@ -250,4 +251,78 @@ test("a failure is shown as an error and the next prompt still works", () => {
     { type: MessageType.InputStarted, exchangeId: "e2" },
     { type: MessageType.ReplyComplete, exchangeId: "e2" },
   ]);
+});
+
+const colors: Question = {
+  text: "Which color?",
+  topic: "Color",
+  options: [{ label: "Blue", description: "Calm" }],
+  allowsSeveral: false,
+};
+
+test("a question waits for the user's answer, and queued input is none (BR-035, TS-038)", async () => {
+  const { service, sent, claude } = open();
+  service.handlePrompt("e1", "Ask me");
+  let answers: string[] | undefined;
+  void claude.askUser([colors]).then((given) => (answers = given));
+  const request = sent.at(-1);
+  assert.ok(request?.type === MessageType.QuestionRequest);
+  assert.deepEqual(request.questions, [colors]);
+  service.handlePrompt("e2", "Blue");
+  service.answerApproval(request.requestId, true);
+  await nextTurn();
+  assert.equal(answers, undefined);
+  service.answerQuestion(request.requestId, ["Blue"]);
+  await nextTurn();
+  assert.deepEqual(answers, ["Blue"]);
+  assert.deepEqual(sent.at(-1), {
+    type: MessageType.QuestionResolved,
+    exchangeId: "e1",
+    requestId: request.requestId,
+    answers: ["Blue"],
+  });
+});
+
+test("dismissing a question ends the turn and moves on to the queue (TS-067)", async () => {
+  const { service, sent, outline, claude, say, endTurn } = open();
+  service.handlePrompt("e1", "Ask me");
+  service.handlePrompt("e2", "list the files");
+  const answers = claude.askUser([colors]);
+  const request = sent.at(-1);
+  assert.ok(request?.type === MessageType.QuestionRequest);
+  service.answerQuestion(request.requestId, undefined);
+  assert.equal(await answers, undefined);
+  say("I'll pick one.");
+  endTurn("interrupted");
+  assert.deepEqual(outline().slice(2), ["question_resolved e1", "reply_complete e1", "input_started e2"]);
+});
+
+test("closing the page leaves a question without an answer (TS-067)", async () => {
+  const { service, claude } = open();
+  service.handlePrompt("e1", "Ask me");
+  const answers = claude.askUser([colors]);
+  service.close();
+  assert.equal(await answers, undefined);
+});
+
+test("shows a suggestion only after a reply that was finished, with nothing queued (TS-069)", () => {
+  const { service, sent, claude, endTurn } = open();
+  const suggest = () => claude.onEvent({ kind: AgentEventKind.Suggestion, text: "run the tests" });
+  const suggestions = () => sent.filter(({ type }) => type === MessageType.Suggestion);
+  service.handlePrompt("e1", "one");
+  suggest();
+  service.stop("e1");
+  endTurn();
+  suggest();
+  service.handlePrompt("e2", "two");
+  endTurn("It broke");
+  suggest();
+  service.handlePrompt("e3", "three");
+  service.handlePrompt("e4", "four");
+  endTurn();
+  suggest();
+  assert.deepEqual(suggestions(), []);
+  endTurn();
+  suggest();
+  assert.deepEqual(suggestions(), [{ type: MessageType.Suggestion, exchangeId: "e4", text: "run the tests" }]);
 });

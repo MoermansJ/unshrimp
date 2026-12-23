@@ -43,6 +43,9 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
       case MessageType.CommandEnded:
         return updateCommand(exchange, message.commandId, (part) => ({ ...part, outcome: message.outcome }));
       case MessageType.InputTakenBack:
+      case MessageType.QuestionRequest:
+      case MessageType.QuestionResolved:
+      case MessageType.Suggestion:
         return exchange;
       case MessageType.Error:
         return failExchange(exchange, message.message, now);

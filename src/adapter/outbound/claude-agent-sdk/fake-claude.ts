@@ -1,5 +1,6 @@
 import type { Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent } from "../../../usecase/port/outbound/agent-event/agent-event.ts";
+import type { AskUser } from "../../../usecase/port/outbound/agent-port/ask-user.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
 import type { ClaudeQuery } from "./claude-query.ts";
 import { ClaudeSession } from "./claude-session.ts";
@@ -15,10 +16,11 @@ export class FakeClaude {
   private readonly messages: (SDKMessage | Error | undefined)[] = [];
   private wake: () => void = () => {};
 
-  constructor(requestApproval: RequestApproval = async () => true) {
+  constructor(requestApproval: RequestApproval = async () => true, askUser: AskUser = async () => undefined) {
     this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), {
       onEvent: (event) => this.events.push(event),
       requestApproval,
+      askUser,
     });
   }
 

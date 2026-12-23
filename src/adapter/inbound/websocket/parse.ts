@@ -25,6 +25,14 @@ function requireBoolean(record: Record<string, unknown>, field: string): boolean
   return value;
 }
 
+function requireStrings(record: Record<string, unknown>, field: string): string[] {
+  const values = record[field];
+  if (!Array.isArray(values) || values.length === 0 || !values.every((value) => typeof value === "string" && value)) {
+    throw new ProtocolError(`${field} must be a list of non-empty strings`);
+  }
+  return values;
+}
+
 export function parseClientMessage(raw: string): ClientMessage {
   let data: unknown;
   try {
@@ -46,6 +54,12 @@ export function parseClientMessage(raw: string): ClientMessage {
         type: MessageType.ApprovalAnswer,
         requestId: requireString(record, "requestId"),
         approved: requireBoolean(record, "approved"),
+      };
+    case MessageType.QuestionAnswer:
+      return {
+        type: MessageType.QuestionAnswer,
+        requestId: requireString(record, "requestId"),
+        ...(record.answers === undefined ? {} : { answers: requireStrings(record, "answers") }),
       };
     case MessageType.Stop:
       return { type: MessageType.Stop, exchangeId: requireString(record, "exchangeId") };

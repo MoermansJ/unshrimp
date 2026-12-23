@@ -6,4 +6,5 @@ export enum AgentEventKind {
   CommandEnded = "command-ended",
   ToolDenied = "tool-denied",
   TurnEnded = "turn-ended",
+  Suggestion = "suggestion",
 }

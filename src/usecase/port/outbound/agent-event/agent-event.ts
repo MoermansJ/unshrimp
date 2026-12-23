@@ -3,6 +3,7 @@ import type { AgentCommandEndedEvent } from "./agent-command-ended-event.ts";
 import type { AgentCommandOutputEvent } from "./agent-command-output-event.ts";
 import type { AgentCommandStartedEvent } from "./agent-command-started-event.ts";
 import type { AgentPromptStartedEvent } from "./agent-prompt-started-event.ts";
+import type { AgentSuggestionEvent } from "./agent-suggestion-event.ts";
 import type { AgentToolDeniedEvent } from "./agent-tool-denied-event.ts";
 import type { AgentTurnEndedEvent } from "./agent-turn-ended-event.ts";
 
@@ -12,5 +13,6 @@ export type AgentEvent =
   | AgentCommandStartedEvent
   | AgentCommandOutputEvent
   | AgentCommandEndedEvent
+  | AgentSuggestionEvent
   | AgentToolDeniedEvent
   | AgentTurnEndedEvent;

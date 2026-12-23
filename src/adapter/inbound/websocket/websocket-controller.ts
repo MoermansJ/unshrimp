@@ -33,6 +33,9 @@ function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: s
     case MessageType.ApprovalAnswer:
       conversation.answerApproval(clientMessage.requestId, clientMessage.approved);
       break;
+    case MessageType.QuestionAnswer:
+      conversation.answerQuestion(clientMessage.requestId, clientMessage.answers);
+      break;
     case MessageType.Stop:
       conversation.stop(clientMessage.exchangeId);
       break;

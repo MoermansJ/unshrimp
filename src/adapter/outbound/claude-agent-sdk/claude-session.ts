@@ -20,7 +20,7 @@ import { SdkStreamEventType } from "./sdk-message/sdk-stream-event-type.ts";
 import { SdkSystemSubtype } from "./sdk-message/sdk-system-subtype.ts";
 import { SdkToolName } from "./sdk-message/sdk-tool-name.ts";
 
-const UNSUPPORTED_TOOLS = [SdkToolName.AskUserQuestion, SdkToolName.EnterPlanMode, SdkToolName.ExitPlanMode];
+const UNSUPPORTED_TOOLS = [SdkToolName.EnterPlanMode, SdkToolName.ExitPlanMode];
 const TAKE_BACK_ATTEMPTS = 5;
 const TAKE_BACK_RETRY_MS = 60;
 const STOPPED_EARLY = "Claude stopped before finishing its reply.";
@@ -42,6 +42,7 @@ export class ClaudeSession implements AgentSession {
     this.commands = new ClaudeCommands((event) => listener.onEvent(event));
     this.gate = new ApprovalGate(
       listener.requestApproval,
+      listener.askUser,
       () => void this.claude?.query.interrupt(),
       (toolUseId, action) => {
         if (action.kind === ApprovalActionKind.Command) {
@@ -105,6 +106,7 @@ export class ClaudeSession implements AgentSession {
         extraArgs: { "replay-user-messages": null },
         hooks: { PreToolUse: [this.gate.beforeToolUse] },
         includePartialMessages: true,
+        promptSuggestions: true,
         permissionMode: SdkPermissionMode.Default,
         spawnClaudeCodeProcess: (options) => spawnClaude(options, abortController.signal),
         ...(this.sessionId ? { resume: this.sessionId } : {}),
@@ -184,6 +186,9 @@ export class ClaudeSession implements AgentSession {
         this.reportBlockedActions(message);
         this.finishPrompts();
         this.listener.onEvent({ kind: AgentEventKind.TurnEnded, ...failureOf(message) });
+        break;
+      case SdkMessageType.PromptSuggestion:
+        this.listener.onEvent({ kind: AgentEventKind.Suggestion, text: message.suggestion });
         break;
     }
   }

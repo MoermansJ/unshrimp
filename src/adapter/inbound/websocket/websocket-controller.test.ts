@@ -16,6 +16,7 @@ function connect() {
     page = openedPage;
     return {
       handlePrompt: (...args) => void calls.push(["prompt", ...args]),
+      answerQuestion: (...args) => void calls.push(["question", ...args]),
       takeBack: async (...args) => void calls.push(["take back", ...args]),
       stop: (...args) => void calls.push(["stop", ...args]),
       answerApproval: (...args) => void calls.push(["answer", ...args]),
@@ -69,4 +70,11 @@ test("answers a malformed message with an error, without calling the conversatio
   socket.emit("message", "not json");
   assert.deepEqual(calls, []);
   assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "message is not valid JSON" }]);
+});
+
+test("passes the answers to a question on to the conversation", () => {
+  const { socket, calls } = connect();
+  socket.emit("message", JSON.stringify({ type: MessageType.QuestionAnswer, requestId: "r1", answers: ["Blue"] }));
+  socket.emit("message", JSON.stringify({ type: MessageType.QuestionAnswer, requestId: "r2" }));
+  assert.deepEqual(calls, [["question", "r1", ["Blue"]], ["question", "r2", undefined]]);
 });

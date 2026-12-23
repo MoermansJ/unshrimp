@@ -1,11 +1,15 @@
-import type { CanUseTool, HookCallback, HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, HookCallback, HookCallbackMatcher, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type { ApprovalAction } from "../../../domain/approval/approval-action.ts";
+import type { AskUser } from "../../../usecase/port/outbound/agent-port/ask-user.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
 import { changesNothing } from "./changes-nothing.ts";
 import { describeAction } from "./describe-action.ts";
+import { readQuestions } from "./read-questions.ts";
 import { SdkPermissionBehavior } from "./sdk-message/sdk-permission-behavior.ts";
+import { SdkToolName } from "./sdk-message/sdk-tool-name.ts";
 
 const DECLINED_MESSAGE = "The user declined this action. Stop and wait for the next prompt.";
+const DISMISSED_MESSAGE = "The user dismissed the question. Stop and wait for the next prompt.";
 const ONE_WEEK_IN_SECONDS = 604_800;
 
 export class ApprovalGate {
@@ -14,6 +18,7 @@ export class ApprovalGate {
 
   constructor(
     private readonly requestApproval: RequestApproval,
+    private readonly askUser: AskUser,
     private readonly interruptClaude: () => void,
     private readonly onActionStart: (toolUseId: string, action: ApprovalAction) => void,
   ) {}
@@ -23,6 +28,9 @@ export class ApprovalGate {
   }
 
   readonly canUseTool: CanUseTool = async (tool, input, { toolUseID }) => {
+    if (tool === SdkToolName.AskUserQuestion) {
+      return this.askQuestions(input, toolUseID);
+    }
     if (this.approvedInputs.get(toolUseID) === JSON.stringify(input) || (await this.ask(tool, input, toolUseID))) {
       this.onActionStart(toolUseID, describeAction(tool, input));
       return { behavior: SdkPermissionBehavior.Allow, updatedInput: input };
@@ -35,7 +43,7 @@ export class ApprovalGate {
       return {};
     }
     const input = hookInput.tool_input as Record<string, unknown>;
-    if (await this.ask(hookInput.tool_name, input, hookInput.tool_use_id)) {
+    if (hookInput.tool_name === SdkToolName.AskUserQuestion || (await this.ask(hookInput.tool_name, input, hookInput.tool_use_id))) {
       return {
         hookSpecificOutput: {
           hookEventName: hookInput.hook_event_name,
@@ -58,6 +66,17 @@ export class ApprovalGate {
   };
 
   readonly beforeToolUse: HookCallbackMatcher = { hooks: [this.holdUntilApproved], timeout: ONE_WEEK_IN_SECONDS };
+
+  private async askQuestions(input: Record<string, unknown>, toolUseId: string): Promise<PermissionResult> {
+    const questions = readQuestions(input);
+    const answers = await this.askUser(questions);
+    if (answers === undefined) {
+      this.declinedToolUses.add(toolUseId);
+      return { behavior: SdkPermissionBehavior.Deny, message: DISMISSED_MESSAGE, interrupt: true };
+    }
+    const answerByQuestion = Object.fromEntries(questions.map(({ text }, index) => [text, answers[index] ?? ""]));
+    return { behavior: SdkPermissionBehavior.Allow, updatedInput: { ...input, answers: answerByQuestion } };
+  }
 
   private async ask(tool: string, input: Record<string, unknown>, toolUseId: string): Promise<boolean> {
     const approved = await this.requestApproval(describeAction(tool, input));

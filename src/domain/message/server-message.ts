@@ -9,6 +9,9 @@ import type { CommandOutputMessage } from "./command-output-message.ts";
 import type { CommandEndedMessage } from "./command-ended-message.ts";
 import type { InputStartedMessage } from "./input-started-message.ts";
 import type { InputTakenBackMessage } from "./input-taken-back-message.ts";
+import type { QuestionRequestMessage } from "./question-request-message.ts";
+import type { QuestionResolvedMessage } from "./question-resolved-message.ts";
+import type { SuggestionMessage } from "./suggestion-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
@@ -23,4 +26,7 @@ export type ServerMessage =
   | CommandEndedMessage
   | InputStartedMessage
   | InputTakenBackMessage
+  | QuestionRequestMessage
+  | QuestionResolvedMessage
+  | SuggestionMessage
   | ErrorMessage;

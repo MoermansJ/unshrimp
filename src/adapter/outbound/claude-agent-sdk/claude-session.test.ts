@@ -239,3 +239,45 @@ test("reports a command from its approval to its exit code (TS-023)", async () =
     { kind: AgentEventKind.CommandEnded, commandId: "t1", outcome: { kind: CommandOutcomeKind.Exited, exitCode: 3 } },
   ]);
 });
+
+const question = {
+  question: "Which color?",
+  header: "Color",
+  options: [
+    { label: "Green", description: "Fresh" },
+    { label: "Blue", description: "Calm" },
+  ],
+  multiSelect: false,
+};
+
+test("a question is not an action to approve, and Claude gets the user's own answer (BR-035, TS-038)", async () => {
+  const asked: unknown[] = [];
+  const claude = new FakeClaude(
+    async () => assert.fail("must not ask for approval"),
+    async (questions) => (asked.push(...questions), ["Blue"]),
+  );
+  claude.session.send("p1", "hi");
+  const options = claude.options[0]!;
+  const input = { questions: [question] };
+  assert.equal((await beforeToolUse(options, "AskUserQuestion", input)).decision?.permissionDecision, "ask");
+  const answer = await options.canUseTool!("AskUserQuestion", input, { signal: open, toolUseID: "t1", requestId: "q1" });
+  assert.deepEqual(asked, [{ text: "Which color?", topic: "Color", options: question.options, allowsSeveral: false }]);
+  assert.deepEqual(answer, { behavior: "allow", updatedInput: { ...input, answers: { "Which color?": "Blue" } } });
+});
+
+test("a dismissed question stops Claude and is not reported as blocked (TS-067)", async () => {
+  const { claude, options } = working(async () => true);
+  const input = { questions: [question] };
+  const answer = await options.canUseTool!("AskUserQuestion", input, { signal: open, toolUseID: "t1", requestId: "q1" });
+  assert.equal(answer?.behavior, "deny");
+  assert.ok(answer?.behavior === "deny" && answer.interrupt);
+  const denial = { tool_name: "AskUserQuestion", tool_use_id: "t1", tool_input: input };
+  await claude.emit(result({ permission_denials: [denial] }));
+  assert.deepEqual(claude.events, [{ kind: AgentEventKind.TurnEnded }]);
+});
+
+test("passes on what Claude suggests as the next prompt (FR-023)", async () => {
+  const { claude } = working(async () => true);
+  await claude.emit(result(), { type: "prompt_suggestion", suggestion: "run the tests" });
+  assert.deepEqual(claude.events.at(-1), { kind: AgentEventKind.Suggestion, text: "run the tests" });
+});

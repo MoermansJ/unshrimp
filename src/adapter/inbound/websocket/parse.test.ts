@@ -104,3 +104,17 @@ test("rejects a missing or non-string text", () => {
     ProtocolError
   );
 });
+
+test("parses the answers to a question, or none when it is dismissed (BR-035)", () => {
+  const answer = { type: MessageType.QuestionAnswer, requestId: "r1", answers: ["Blue", "4000"] };
+  assert.deepEqual(parseClientMessage(JSON.stringify(answer)), answer);
+  const dismissal = { type: MessageType.QuestionAnswer, requestId: "r1" };
+  assert.deepEqual(parseClientMessage(JSON.stringify(dismissal)), dismissal);
+});
+
+test("rejects answers that are empty or not text", () => {
+  for (const answers of [[], [""], ["Blue", 5], "Blue", null]) {
+    const raw = JSON.stringify({ type: MessageType.QuestionAnswer, requestId: "r1", answers });
+    assert.throws(() => parseClientMessage(raw), ProtocolError);
+  }
+});
