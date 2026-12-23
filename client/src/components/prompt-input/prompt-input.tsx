@@ -19,15 +19,12 @@ export function PromptInput({ onSubmit }: PromptInputProps) {
 
   return (
     <div className="message-box">
-      <label className="message-label" htmlFor="message">
-        Message
-      </label>
       <div className="message-row">
         <span className="prompt-mark" aria-hidden="true">
           ›
         </span>
         <textarea
-          id="message"
+          aria-label="Message"
           className="message-input"
           rows={1}
           autoFocus

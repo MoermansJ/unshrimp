@@ -200,17 +200,6 @@ body {
   border-radius: 10px;
 }
 
-.message-label {
-  position: absolute;
-  top: -9px;
-  left: 12px;
-  padding: 0 6px;
-  background: var(--panel);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--accent);
-}
-
 .message-row {
   display: flex;
   gap: 8px;
@@ -231,6 +220,7 @@ body {
   color: var(--text-strong);
   font: inherit;
   caret-color: var(--accent);
+  caret-shape: block;
   resize: none;
   outline: none;
   field-sizing: content;
