@@ -1,7 +1,8 @@
 import type { KeyboardEvent } from "react";
 import type { PromptInputProps } from "./prompt-input-props.ts";
 
-export function PromptInput({ value, inputRef, controls, onChange, onSubmit, onTakeBack }: PromptInputProps) {
+export function PromptInput(props: PromptInputProps) {
+  const { value, isReplying = false, inputRef, controls, onChange, onSubmit, onTakeBack } = props;
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     if (event.nativeEvent.isComposing) {
       return;
@@ -23,13 +24,15 @@ export function PromptInput({ value, inputRef, controls, onChange, onSubmit, onT
 
   return (
     <div className="message-box">
+      {isReplying && <span className="message-label">Reply to the question below</span>}
       <div className="message-row">
         <span className="prompt-mark" aria-hidden="true">
           ›
         </span>
         <textarea
           ref={inputRef}
-          aria-label="Message"
+          aria-label={isReplying ? "Reply to the question below" : "Message"}
+          placeholder={isReplying ? "Pick an option, or type your own answer" : undefined}
           className="message-input"
           rows={1}
           autoFocus

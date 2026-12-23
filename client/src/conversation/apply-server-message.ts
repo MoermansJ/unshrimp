@@ -1,5 +1,6 @@
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
+import type { ApprovalPart } from "./approval-part.ts";
 import { ApprovalStatus } from "./approval-status.ts";
 import type { CommandPart } from "./command-part.ts";
 import { ExchangePartKind } from "./exchange-part-kind.ts";
@@ -7,6 +8,7 @@ import type { ExchangePart } from "./exchange-part.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
 import { failExchange } from "./fail-exchange.ts";
+import { QuestionStatus } from "./question-status.ts";
 
 export function applyServerMessage(exchanges: Exchange[], message: ServerMessage, now: number): Exchange[] {
   return exchanges.map((exchange) => {
@@ -28,6 +30,18 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
         const status = message.approved ? ApprovalStatus.Approved : ApprovalStatus.Declined;
         return { ...exchange, parts: parts.map((part) => (isRequest(part, message.requestId) ? { ...part, status } : part)) };
       }
+      case MessageType.QuestionRequest: {
+        const { requestId, questions } = message;
+        const status = QuestionStatus.Waiting;
+        return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Question, requestId, questions, answers: [], status }] };
+      }
+      case MessageType.QuestionResolved: {
+        const { requestId, answers = [] } = message;
+        const status = message.answers ? QuestionStatus.Answered : QuestionStatus.Dismissed;
+        const settle = (part: ExchangePart): ExchangePart =>
+          part.kind === ExchangePartKind.Question && part.requestId === requestId ? { ...part, answers, status } : part;
+        return { ...exchange, parts: parts.map(settle) };
+      }
       case MessageType.ToolDenied:
         return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Notice, text: message.message }] };
       case MessageType.InputStarted:
@@ -43,8 +57,6 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
       case MessageType.CommandEnded:
         return updateCommand(exchange, message.commandId, (part) => ({ ...part, outcome: message.outcome }));
       case MessageType.InputTakenBack:
-      case MessageType.QuestionRequest:
-      case MessageType.QuestionResolved:
       case MessageType.Suggestion:
         return exchange;
       case MessageType.Error:
@@ -69,6 +81,6 @@ function updateCommand(exchange: Exchange, commandId: string, update: (part: Com
   return { ...exchange, parts };
 }
 
-function isRequest(part: ExchangePart, requestId: string): boolean {
+function isRequest(part: ExchangePart, requestId: string): part is ApprovalPart {
   return part.kind === ExchangePartKind.Approval && part.requestId === requestId;
 }

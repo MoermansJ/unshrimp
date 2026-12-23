@@ -99,11 +99,13 @@ body {
   color: var(--text-strong);
 }
 
-.session.needs-you {
+.session.needs-you,
+.session.asks-you {
   box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--accent-glow);
 }
 
-.session.needs-you .session-preview {
+.session.needs-you .session-preview,
+.session.asks-you .session-preview {
   color: var(--accent);
 }
 
@@ -158,7 +160,8 @@ body {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-.session-status.needs-you {
+.session-status.needs-you,
+.session-status.asks-you {
   font-weight: 600;
   color: var(--accent);
 }
@@ -200,6 +203,18 @@ body {
   border-radius: 10px;
 }
 
+.message-label {
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  padding: 0 6px;
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 16px;
+  transform: translateY(-50%);
+}
+
 .message-row {
   display: flex;
   gap: 8px;
@@ -224,6 +239,12 @@ body {
   resize: none;
   outline: none;
   field-sizing: content;
+}
+
+.message-input::placeholder {
+  text-indent: 1.5ch;
+  color: var(--muted);
+  opacity: 1;
 }
 
 .message-footer {
@@ -319,7 +340,7 @@ body {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.approval-card {
+.request-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -329,11 +350,11 @@ body {
   background: var(--active);
 }
 
-.exchanges > .approval-card[aria-current] {
+.exchanges > .request-card[aria-current] {
   background: color-mix(in srgb, var(--active), white 5%);
 }
 
-.approval-heading {
+.request-heading {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -346,7 +367,7 @@ body {
   color: var(--accent);
 }
 
-.approval-heading::before {
+.request-heading::before {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -354,13 +375,13 @@ body {
   content: "";
 }
 
-.approval-buttons {
+.request-buttons {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.approval-button {
+.request-button {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -375,21 +396,21 @@ body {
   cursor: pointer;
 }
 
-.approval-button:hover {
+.request-button:hover {
   background: var(--hover);
 }
 
-.approval-button.approve {
+.request-button.approve {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.approval-button.approve:hover {
+.request-button.approve:hover {
   filter: brightness(1.08);
 }
 
-.approval-button kbd {
+.request-button kbd {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--hover);
@@ -399,9 +420,126 @@ body {
   font-weight: 500;
 }
 
-.approval-button.approve kbd {
+.request-button.approve kbd {
   background: rgb(20 23 28 / 16%);
   color: inherit;
+}
+
+.request-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.question-text {
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-option.marked {
+  border-color: var(--accent);
+}
+
+.menu-option:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.menu-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-mark {
+  flex: none;
+  width: 1ch;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.menu-number,
+.menu-check {
+  flex: none;
+  color: var(--muted);
+}
+
+.menu-option[aria-selected="true"] .menu-check {
+  color: var(--accent);
+}
+
+.menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.menu-label {
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+.menu-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+}
+
+.menu-description {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.suggestions {
+  flex: none;
+}
+
+.suggestions .menu {
+  gap: 2px;
+}
+
+.suggestions .menu-option {
+  padding: 4px 16px;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+
+.suggestions .menu-option.marked {
+  color: var(--text-strong);
+}
+
+.suggestions .menu-label {
+  font: inherit;
+}
+
+.given-answer {
+  color: var(--accent);
 }
 
 .action-code {
@@ -464,7 +602,8 @@ body {
   color: var(--ok);
 }
 
-.settled-action.declined .settled-label {
+.settled-action.declined .settled-label,
+.settled-action.dismissed .settled-label {
   color: var(--accent);
 }
 

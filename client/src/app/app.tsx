@@ -2,28 +2,63 @@ import { useRef } from "react";
 import { useApprovalShortcuts } from "../components/approval-card/use-approval-shortcuts.ts";
 import { ExchangeList } from "../components/exchange-list/exchange-list.tsx";
 import { PromptInput } from "../components/prompt-input/prompt-input.tsx";
+import type { QuestionCardHandle } from "../components/question-card/question-card-handle.ts";
 import { Sidebar } from "../components/sidebar/sidebar.tsx";
 import { StopButton } from "../components/stop-button/stop-button.tsx";
 import { useStopShortcut } from "../components/stop-button/use-stop-shortcut.ts";
+import { SuggestionMenu } from "../components/suggestion-menu/suggestion-menu.tsx";
 import { TitleBar } from "../components/title-bar/title-bar.tsx";
-import { ApprovalStatus } from "../conversation/approval-status.ts";
-import { approvalsWithStatus } from "../conversation/approvals-with-status.ts";
+import { ExchangePartKind } from "../conversation/exchange-part-kind.ts";
 import { ExchangeStatus } from "../conversation/exchange-status.ts";
 import { useConversation } from "../conversation/use-conversation.ts";
+import { waitingRequests } from "../conversation/waiting-requests.ts";
+import { useReplyMode } from "../reply-mode/use-reply-mode.ts";
 import { summarizeSession } from "../session/summarize-session.ts";
 
 export function App() {
-  const { exchanges, draft, setDraft, sendPrompt, takeBack, stop, answerApproval } = useConversation();
+  const conversation = useConversation();
+  const { exchanges, draft, setAsideDraft, suggestion, setDraft, takeBack, stop } = conversation;
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const waiting = exchanges.toReversed().flatMap((exchange) => approvalsWithStatus(exchange, ApprovalStatus.Waiting));
+  const questionRef = useRef<QuestionCardHandle>(null);
+  const waiting = exchanges.toReversed().flatMap(waitingRequests);
+  const [firstRequest] = waiting;
   const working = exchanges.find((exchange) => exchange.status === ExchangeStatus.Working);
   const queued = exchanges.find((exchange) => exchange.status === ExchangeStatus.Queued);
-  useApprovalShortcuts(waiting[0]?.requestId, answerApproval);
-  useStopShortcut(waiting.length === 0 ? working?.id : undefined, stop);
+  const isReplying = setAsideDraft !== undefined;
+  const canSuggest = draft === "" && exchanges[0]?.id === suggestion?.exchangeId;
+
+  useApprovalShortcuts(
+    firstRequest?.kind === ExchangePartKind.Approval ? firstRequest.requestId : undefined,
+    conversation.answerApproval,
+  );
+  useStopShortcut(firstRequest === undefined ? working?.id : undefined, stop);
+  useReplyMode(
+    firstRequest?.kind === ExchangePartKind.Question ? firstRequest.requestId : undefined,
+    conversation.startReply,
+    conversation.endReply,
+  );
+
+  function focusInput(): void {
+    inputRef.current?.focus();
+  }
 
   function takeBackIntoInput(exchangeId: string): void {
     takeBack(exchangeId);
-    inputRef.current?.focus();
+    focusInput();
+  }
+
+  function fillIn(text: string): void {
+    setDraft(text);
+    focusInput();
+  }
+
+  function submit(text: string): void {
+    if (isReplying && questionRef.current !== null) {
+      questionRef.current.answer(text);
+      setDraft("");
+    } else {
+      conversation.sendPrompt(text);
+    }
   }
 
   return (
@@ -35,17 +70,25 @@ export function App() {
           <div className="panel">
             <PromptInput
               value={draft}
+              isReplying={isReplying}
               inputRef={inputRef}
-              controls={working && <StopButton hasShortcut={waiting.length === 0} onStop={() => stop(working.id)} />}
+              controls={working && <StopButton hasShortcut={!firstRequest} onStop={() => stop(working.id)} />}
               onChange={setDraft}
-              onSubmit={sendPrompt}
+              onSubmit={submit}
               onTakeBack={() => queued && takeBackIntoInput(queued.id)}
             />
+            {suggestion && canSuggest && (
+              <SuggestionMenu label="Suggested prompt" suggestions={[suggestion.text]} onChoose={() => fillIn(suggestion.text)} />
+            )}
             <ExchangeList
               exchanges={exchanges}
               waiting={waiting}
+              questionRef={questionRef}
+              hasQuestionKeys={isReplying && draft === ""}
               onTakeBack={takeBackIntoInput}
-              onAnswer={answerApproval}
+              onType={focusInput}
+              onApproval={conversation.answerApproval}
+              onAnswer={conversation.answerQuestion}
             />
           </div>
         </main>

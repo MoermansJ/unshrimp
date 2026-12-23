@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from "react";
 
 export interface PromptInputProps {
   value: string;
+  isReplying?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
   controls?: ReactNode;
   onChange: (text: string) => void;

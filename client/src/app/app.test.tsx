@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApprovalActionKind } from "../domain/approval/approval-action-kind.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
+import type { Question } from "../domain/question/question.ts";
 import { App } from "./app.tsx";
 
 class FakeWebSocket extends EventTarget {
@@ -32,6 +33,7 @@ class FakeResizeObserver {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   vi.stubGlobal("WebSocket", FakeWebSocket);
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   render(<App />);
@@ -40,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function send(text: string): string {
@@ -250,4 +253,167 @@ test("Stop and Esc stop Claude only while it works, and Esc answers a card first
   receive({ type: MessageType.ReplyStopped, exchangeId });
   expect(screen.getByText(/Stopped after/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Stop/ })).toBeNull();
+});
+
+const color: Question = {
+  text: "Which color?",
+  topic: "Color",
+  options: [
+    { label: "Green (Recommended)", description: "Fresh" },
+    { label: "Blue", description: "Calm" },
+  ],
+  allowsSeveral: false,
+};
+const files: Question = {
+  text: "Which files?",
+  topic: "Files",
+  options: ["a.txt", "b.txt", "c.txt"].map((label) => ({ label, description: "" })),
+  allowsSeveral: true,
+};
+
+function askQuestion(exchangeId: string, requestId: string, ...questions: Question[]): void {
+  receive({ type: MessageType.QuestionRequest, exchangeId, requestId, questions });
+}
+
+function givenAnswers(): unknown[] {
+  return FakeWebSocket.latest.sent.filter((message) => message.type === MessageType.QuestionAnswer);
+}
+
+function wait(milliseconds: number): void {
+  act(() => void vi.advanceTimersByTime(milliseconds));
+}
+
+function press(key: string): void {
+  fireEvent.keyDown(document.querySelector("textarea")!, { key });
+}
+
+function promptsSent(): string[] {
+  return FakeWebSocket.latest.sent.filter(({ type }) => type === MessageType.Prompt).map(({ text }) => text);
+}
+
+test("a question is answered by moving the mark and pressing Enter (BR-035, TS-038)", () => {
+  const exchangeId = send("Ask me");
+  wait(1000);
+  askQuestion(exchangeId, "r1", color);
+  expect(screen.getByRole("status").textContent).toBe("asks you");
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    ">1GreenRecommendedFresh",
+    "2BlueCalm",
+    "3Something elseType your answer in the box above.",
+  ]);
+  press("ArrowDown");
+  expect(givenAnswers()).toEqual([]);
+  press("Enter");
+  expect(givenAnswers()).toEqual([{ type: MessageType.QuestionAnswer, requestId: "r1", answers: ["Blue"] }]);
+
+  receive({ type: MessageType.QuestionResolved, exchangeId, requestId: "r1", answers: ["Blue"] });
+  expect(screen.queryByRole("region", { name: "Question from Claude" })).toBeNull();
+  expect(screen.getByText(/· answered/).parentElement!.textContent).toContain("Which color?Blue");
+});
+
+test("a question can be answered in the user's own words (BR-035, BR-036, TS-064)", () => {
+  const exchangeId = send("Ask me");
+  wait(1000);
+  askQuestion(exchangeId, "r1", color);
+  fireEvent.click(screen.getByRole("option", { name: /Something else/ }));
+  const input = screen.getByLabelText<HTMLTextAreaElement>("Reply to the question below");
+  expect(document.activeElement).toBe(input);
+
+  fireEvent.change(input, { target: { value: "4000 2" } });
+  for (const key of ["1", "ArrowDown", " ", "Escape"]) {
+    press(key);
+  }
+  expect(givenAnswers()).toEqual([]);
+  press("Enter");
+  expect(givenAnswers()).toMatchObject([{ answers: ["4000 2"] }]);
+  expect(promptsSent()).toEqual(["Ask me"]);
+});
+
+test("several questions are answered together, with exactly the selected options (TS-065)", () => {
+  const exchangeId = send("Ask me");
+  wait(1000);
+  askQuestion(exchangeId, "r1", color, files);
+  const card = screen.getByRole("region", { name: "Question from Claude" });
+  expect(card.textContent).toContain("1 of 2");
+  press("1");
+  expect(card.textContent).toContain("2 of 2");
+  press("Enter");
+  expect(givenAnswers()).toEqual([]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(card.textContent).toContain("1 of 2");
+  press("2");
+  press(" ");
+  press("ArrowDown");
+  press("ArrowDown");
+  press(" ");
+  press("Enter");
+  expect(givenAnswers()).toMatchObject([{ answers: ["Blue", "a.txt, c.txt"] }]);
+});
+
+test("typing when a question appears chooses nothing, and the text comes back (BR-036, TS-066)", () => {
+  const exchangeId = send("Ask me");
+  const input = document.querySelector("textarea")!;
+  press("f");
+  fireEvent.change(input, { target: { value: "fix test" } });
+  askQuestion(exchangeId, "r1", color);
+  wait(300);
+  press("1");
+  fireEvent.change(input, { target: { value: "fix test 1 and" } });
+  wait(400);
+  expect(input.value).toBe("fix test 1 and");
+  expect(givenAnswers()).toEqual([]);
+
+  wait(600);
+  expect(input.value).toBe("");
+  press("2");
+  expect(givenAnswers()).toMatchObject([{ answers: ["Blue"] }]);
+  receive({ type: MessageType.QuestionResolved, exchangeId, requestId: "r1", answers: ["Blue"] });
+  expect(input.value).toBe("fix test 1 and");
+  expect(promptsSent()).toEqual(["Ask me"]);
+});
+
+test("Esc dismisses a question without an answer (BR-035, TS-067)", () => {
+  const exchangeId = send("Ask me");
+  wait(1000);
+  askQuestion(exchangeId, "r1", color);
+  press("Escape");
+  expect(givenAnswers()).toEqual([{ type: MessageType.QuestionAnswer, requestId: "r1" }]);
+  receive({ type: MessageType.QuestionResolved, exchangeId, requestId: "r1" });
+  receive({ type: MessageType.ReplyComplete, exchangeId });
+  expect(screen.getByText(/· dismissed/)).toBeTruthy();
+  expect(screen.getByText(/Stopped because you dismissed the question/)).toBeTruthy();
+});
+
+test("two waiting cards take turns with the keys (TS-068)", () => {
+  const exchangeId = send("Do both");
+  wait(1000);
+  ask(exchangeId, "r1", "echo one");
+  askQuestion(exchangeId, "r2", color);
+  press("2");
+  expect(givenAnswers()).toEqual([]);
+  fireEvent.keyDown(document.querySelector("textarea")!, { key: "Enter", ctrlKey: true });
+  expect(answers()).toMatchObject([{ requestId: "r1", approved: true }]);
+  receive({ type: MessageType.ApprovalResolved, exchangeId, requestId: "r1", approved: true });
+  press("2");
+  expect(givenAnswers()).toEqual([]);
+  wait(1000);
+  press("2");
+  expect(givenAnswers()).toMatchObject([{ requestId: "r2", answers: ["Blue"] }]);
+});
+
+test("a suggested prompt is only filled in, never sent by itself (BR-034, TS-069)", () => {
+  const exchangeId = send("Fix login");
+  receive({ type: MessageType.ReplyComplete, exchangeId });
+  receive({ type: MessageType.Suggestion, exchangeId, text: "run the tests" });
+  expect(screen.getByRole("option").textContent).toBe(">run the tests");
+  press("Enter");
+  const input = document.querySelector("textarea")!;
+  expect(input.value).toBe("run the tests");
+  expect(promptsSent()).toEqual(["Fix login"]);
+  expect(screen.queryByRole("option")).toBeNull();
+
+  send("run the tests again");
+  expect(promptsSent()).toEqual(["Fix login", "run the tests again"]);
+  expect(screen.queryByRole("option")).toBeNull();
 });

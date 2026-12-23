@@ -6,14 +6,14 @@ export function ApprovalCard({ request, hasShortcuts, onAnswer }: ApprovalCardPr
   const { requestId, action } = request;
 
   return (
-    <section className="approval-card" aria-label="Approval request">
-      <h2 className="approval-heading">Waiting for your approval · {actionLabel(action)}</h2>
+    <section className="request-card" aria-label="Approval request">
+      <h2 className="request-heading">Waiting for your approval · {actionLabel(action)}</h2>
       <ActionDetails action={action} />
-      <div className="approval-buttons" onMouseDown={(event) => event.preventDefault()}>
-        <button className="approval-button approve" type="button" onClick={() => onAnswer(requestId, true)}>
+      <div className="request-buttons" onMouseDown={(event) => event.preventDefault()}>
+        <button className="request-button approve" type="button" onClick={() => onAnswer(requestId, true)}>
           Approve {hasShortcuts && <kbd>Ctrl+↵</kbd>}
         </button>
-        <button className="approval-button" type="button" onClick={() => onAnswer(requestId, false)}>
+        <button className="request-button" type="button" onClick={() => onAnswer(requestId, false)}>
           Decline {hasShortcuts && <kbd>Esc</kbd>}
         </button>
       </div>

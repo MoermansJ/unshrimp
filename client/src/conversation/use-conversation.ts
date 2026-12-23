@@ -48,10 +48,10 @@ export function useConversation(): UseConversationResult {
     (text: string) => {
       const id = crypto.randomUUID();
       const isSent = send({ type: MessageType.Prompt, exchangeId: id, text });
-      setConversation(({ exchanges }) => {
+      setConversation(({ exchanges, setAsideDraft }) => {
         const status = exchanges.some(isUnfinished) ? ExchangeStatus.Queued : ExchangeStatus.Working;
         const exchange: Exchange = { id, prompt: text, parts: [], status, startedAt: Date.now() };
-        return { exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges], draft: "" };
+        return { exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges], draft: "", setAsideDraft };
       });
     },
     [send],
@@ -66,7 +66,34 @@ export function useConversation(): UseConversationResult {
     [send],
   );
 
-  return { ...conversation, setDraft, sendPrompt, takeBack, stop, answerApproval };
+  const answerQuestion = useCallback(
+    (requestId: string, answers: string[] | undefined) =>
+      void send({ type: MessageType.QuestionAnswer, requestId, ...(answers && { answers }) }),
+    [send],
+  );
+
+  const startReply = useCallback(
+    () => setConversation((previous) => ({ ...previous, draft: "", setAsideDraft: previous.draft })),
+    [],
+  );
+
+  const endReply = useCallback(
+    () =>
+      setConversation(({ setAsideDraft, ...previous }) => ({ ...previous, draft: setAsideDraft ?? previous.draft })),
+    [],
+  );
+
+  return {
+    ...conversation,
+    setDraft,
+    sendPrompt,
+    takeBack,
+    stop,
+    answerApproval,
+    answerQuestion,
+    startReply,
+    endReply,
+  };
 }
 
 function failIfUnfinished(exchange: Exchange): Exchange {

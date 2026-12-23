@@ -6,4 +6,7 @@ export interface UseConversationResult extends Conversation {
   takeBack: (exchangeId: string) => void;
   stop: (exchangeId: string) => void;
   answerApproval: (requestId: string, approved: boolean) => void;
+  answerQuestion: (requestId: string, answers: string[] | undefined) => void;
+  startReply: () => void;
+  endReply: () => void;
 }
