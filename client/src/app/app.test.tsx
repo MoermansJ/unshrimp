@@ -26,8 +26,14 @@ class FakeWebSocket extends EventTarget {
   }
 }
 
+class FakeResizeObserver {
+  observe(): void {}
+  disconnect(): void {}
+}
+
 beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   render(<App />);
 });
 
@@ -146,4 +152,58 @@ test("losing the connection removes the card and marks it as declined (BR-010, T
   act(() => FakeWebSocket.latest.close());
   expect(screen.queryByRole("region", { name: "Approval request" })).toBeNull();
   expect(screen.getByText(/· declined/)).toBeTruthy();
+});
+
+async function focusedMessage(): Promise<string> {
+  await act(async () => {});
+  const focused = screen.getByRole("log").querySelectorAll("[aria-current]");
+  expect(focused).toHaveLength(1);
+  return focused[0].textContent ?? "";
+}
+
+test("a new message takes the focus only from the newest one (BR-031, TS-061)", async () => {
+  const list = screen.getByRole("log");
+  send("first");
+  expect(await focusedMessage()).toContain("first");
+  send("second");
+  expect(await focusedMessage()).toContain("second");
+
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(await focusedMessage()).toContain("first");
+  send("third");
+  expect(await focusedMessage()).toContain("first");
+
+  fireEvent.keyDown(list, { key: "Home" });
+  send("fourth");
+  expect(await focusedMessage()).toContain("fourth");
+});
+
+test("only a reply that is still being written is marked as busy (BR-033)", () => {
+  const exchangeId = send("Say hi");
+  const reply = () => screen.getByRole("article").getAttribute("aria-busy");
+  receive({ type: MessageType.ReplyChunk, exchangeId, text: "hi" });
+  expect(reply()).toBe("true");
+  receive({ type: MessageType.ReplyComplete, exchangeId });
+  expect(reply()).toBe("false");
+});
+
+test("the focus moves on when the focused card is answered (BR-031)", async () => {
+  const exchangeId = send("Say hi");
+  ask(exchangeId, "r1", "echo hi");
+  expect(await focusedMessage()).toContain("echo hi");
+
+  receive({ type: MessageType.ApprovalResolved, exchangeId, requestId: "r1", approved: true });
+  expect(await focusedMessage()).toContain("Say hi");
+});
+
+test("the focus does not change which card the shortcuts answer (BR-032, TS-062)", async () => {
+  const exchangeId = send("Say hi twice");
+  ask(exchangeId, "r1", "echo one");
+  ask(exchangeId, "r2", "echo two");
+  fireEvent.keyDown(screen.getByRole("log"), { key: "Home" });
+  fireEvent.keyDown(screen.getByRole("log"), { key: "ArrowDown" });
+  expect(await focusedMessage()).toContain("echo two");
+
+  fireEvent.keyDown(screen.getByRole("log"), { key: "Enter", ctrlKey: true });
+  expect(answers()).toEqual([{ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true }]);
 });

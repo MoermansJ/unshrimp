@@ -1,13 +1,25 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApprovalCard } from "../approval-card/approval-card.tsx";
 import { ExchangeItem } from "../exchange-item/exchange-item.tsx";
+import { attachMessageSnapping } from "../../scrolling/attach-message-snapping.ts";
+import type { MessageSnapping } from "../../scrolling/message-snapping.ts";
 import type { ExchangeListProps } from "./exchange-list-props.ts";
 
 const SCROLLED_AWAY_PX = 80;
 
 export function ExchangeList({ exchanges, waiting, onAnswer }: ExchangeListProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const snappingRef = useRef<MessageSnapping>(null);
   const [scrolledAway, setScrolledAway] = useState(false);
+  const [isFollowing, setIsFollowing] = useState(false);
+  useEffect(() => {
+    if (listRef.current === null) {
+      return;
+    }
+    const snapping = attachMessageSnapping(listRef.current, setIsFollowing);
+    snappingRef.current = snapping;
+    return snapping.detach;
+  }, []);
 
   return (
     <div className="exchanges-frame">
@@ -26,8 +38,8 @@ export function ExchangeList({ exchanges, waiting, onAnswer }: ExchangeListProps
           <ExchangeItem key={exchange.id} exchange={exchange} />
         ))}
       </div>
-      {scrolledAway && (
-        <button className="jump-to-newest" type="button" onClick={() => listRef.current?.scrollTo({ top: 0 })}>
+      {scrolledAway && !isFollowing && (
+        <button className="jump-to-newest" type="button" onClick={() => snappingRef.current?.jumpToNewest()}>
           <span aria-hidden="true">↑</span> Jump to newest
         </button>
       )}

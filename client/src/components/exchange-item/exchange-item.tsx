@@ -11,7 +11,7 @@ export function ExchangeItem({ exchange }: ExchangeItemProps) {
   const wasDeclined = approvalsWithStatus(exchange, ApprovalStatus.Declined).length > 0;
 
   return (
-    <article className={`exchange ${status}`}>
+    <article className={`exchange ${status}`} aria-busy={status === ExchangeStatus.Working}>
       <div className="entry">
         {parts.map((part, index) => (
           <ExchangePartView key={`${index}-${part.kind}`} part={part} />

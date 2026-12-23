@@ -255,17 +255,45 @@ body {
   overflow-y: auto;
   scrollbar-color: var(--line-strong) transparent;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 84px), transparent 100%);
+  overflow-anchor: none;
+  touch-action: pan-x pinch-zoom;
+}
+
+.exchanges > * {
+  position: relative;
+}
+
+.exchanges > * + * {
+  margin-top: 17px;
+}
+
+.exchanges > * + *::before {
+  position: absolute;
+  top: -9px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--accent);
+  content: "";
+}
+
+.exchanges > [aria-current] {
+  background: color-mix(in srgb, var(--panel), white 5%);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .approval-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-bottom: 10px;
   padding: 14px 16px;
   border: 1px solid var(--accent);
   border-radius: 12px;
   background: var(--active);
+}
+
+.exchanges > .approval-card[aria-current] {
+  background: color-mix(in srgb, var(--active), white 5%);
 }
 
 .approval-heading {
