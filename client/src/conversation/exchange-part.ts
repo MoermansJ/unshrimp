@@ -1,0 +1,5 @@
+import type { ApprovalPart } from "./approval-part.ts";
+import type { NoticePart } from "./notice-part.ts";
+import type { TextPart } from "./text-part.ts";
+
+export type ExchangePart = TextPart | ApprovalPart | NoticePart;

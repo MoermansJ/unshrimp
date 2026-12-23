@@ -4,6 +4,7 @@ import type { ServerMessage } from "../domain/message/server-message.ts";
 import { applyServerMessage } from "./apply-server-message.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
+import { failExchange } from "./fail-exchange.ts";
 import type { UseConversationResult } from "./use-conversation-result.ts";
 
 const CONNECTION_LOST = "The connection to the server was lost. Reload the page to continue.";
@@ -33,7 +34,7 @@ export function useConversation(): UseConversationResult {
     const exchange: Exchange = {
       id: crypto.randomUUID(),
       prompt: text,
-      reply: "",
+      parts: [],
       status: ExchangeStatus.Working,
       startedAt: Date.now(),
     };
@@ -45,13 +46,16 @@ export function useConversation(): UseConversationResult {
     }
   }
 
-  return { exchanges, sendPrompt };
+  function answerApproval(requestId: string, approved: boolean): void {
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: MessageType.ApprovalAnswer, requestId, approved }));
+    }
+  }
+
+  return { exchanges, sendPrompt, answerApproval };
 }
 
 function failIfWorking(exchange: Exchange): Exchange {
-  if (exchange.status !== ExchangeStatus.Working) {
-    return exchange;
-  }
-  const reply = exchange.reply === "" ? CONNECTION_LOST : `${exchange.reply}\n\n${CONNECTION_LOST}`;
-  return { ...exchange, reply, status: ExchangeStatus.Failed, finishedAt: Date.now() };
+  return exchange.status === ExchangeStatus.Working ? failExchange(exchange, CONNECTION_LOST, Date.now()) : exchange;
 }

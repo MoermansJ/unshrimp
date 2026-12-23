@@ -1,25 +1,49 @@
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
+import { ApprovalStatus } from "./approval-status.ts";
+import { ExchangePartKind } from "./exchange-part-kind.ts";
+import type { ExchangePart } from "./exchange-part.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
+import { failExchange } from "./fail-exchange.ts";
 
 export function applyServerMessage(exchanges: Exchange[], message: ServerMessage, now: number): Exchange[] {
   return exchanges.map((exchange) => {
     if (exchange.id !== message.exchangeId) {
       return exchange;
     }
+    const { parts } = exchange;
     switch (message.type) {
       case MessageType.ReplyChunk:
-        return { ...exchange, reply: exchange.reply + message.text };
+        return { ...exchange, parts: appendText(parts, message.text) };
       case MessageType.ReplyComplete:
         return { ...exchange, status: ExchangeStatus.Complete, finishedAt: now };
-      case MessageType.ApprovalRequest:
-      case MessageType.ApprovalResolved:
-        return exchange;
+      case MessageType.ApprovalRequest: {
+        const { requestId, action } = message;
+        const request = { kind: ExchangePartKind.Approval, requestId, action, status: ApprovalStatus.Waiting } as const;
+        return { ...exchange, parts: [...parts, request] };
+      }
+      case MessageType.ApprovalResolved: {
+        const status = message.approved ? ApprovalStatus.Approved : ApprovalStatus.Declined;
+        return { ...exchange, parts: parts.map((part) => (isRequest(part, message.requestId) ? { ...part, status } : part)) };
+      }
       case MessageType.ToolDenied:
-        return { ...exchange, reply: message.message, status: ExchangeStatus.Denied, finishedAt: now };
+        return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Notice, text: message.message }] };
       case MessageType.Error:
-        return { ...exchange, reply: message.message, status: ExchangeStatus.Failed, finishedAt: now };
+        return failExchange(exchange, message.message, now);
     }
   });
+}
+
+function appendText(parts: ExchangePart[], text: string): ExchangePart[] {
+  const last = parts.at(-1);
+  if (last?.kind === ExchangePartKind.Text) {
+    return [...parts.slice(0, -1), { ...last, text: last.text + text }];
+  }
+  const start = text.replace(/^\n+/, "");
+  return start === "" ? parts : [...parts, { kind: ExchangePartKind.Text, text: start }];
+}
+
+function isRequest(part: ExchangePart, requestId: string): boolean {
+  return part.kind === ExchangePartKind.Approval && part.requestId === requestId;
 }

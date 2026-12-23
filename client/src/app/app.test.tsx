@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApprovalActionKind } from "../domain/approval/approval-action-kind.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import { App } from "./app.tsx";
@@ -8,7 +9,7 @@ class FakeWebSocket extends EventTarget {
   static readonly OPEN = 1;
   static latest: FakeWebSocket;
   readyState = FakeWebSocket.OPEN;
-  sent: { exchangeId: string; text: string }[] = [];
+  sent: { type: string; exchangeId: string; text: string }[] = [];
 
   constructor() {
     super();
@@ -79,5 +80,70 @@ test("shows a lost connection instead of working forever", () => {
   fireEvent.keyDown(input, { key: "Enter" });
 
   expect(FakeWebSocket.latest.sent).toHaveLength(1);
-  expect(screen.getAllByText(/connection to the server was lost/, { selector: ".exchange-reply" })).toHaveLength(2);
+  expect(screen.getAllByText(/connection to the server was lost/, { selector: ".exchange-notice" })).toHaveLength(2);
+});
+
+function ask(exchangeId: string, requestId: string, command: string): void {
+  const action = { kind: ApprovalActionKind.Command, command } as const;
+  receive({ type: MessageType.ApprovalRequest, exchangeId, requestId, action });
+}
+
+function answers(): unknown[] {
+  return FakeWebSocket.latest.sent.filter((message) => message.type === MessageType.ApprovalAnswer);
+}
+
+test("a card shows the exact command and disappears once answered (TS-023, TS-051)", () => {
+  const exchangeId = send("Run: echo hi > hi.txt");
+  ask(exchangeId, "r1", "echo hi > hi.txt");
+  const card = screen.getByRole("region", { name: "Approval request" });
+  expect(card.textContent).toContain("echo hi > hi.txt");
+  expect(screen.getByRole("status").textContent).toBe("needs you");
+
+  fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
+  expect(answers()).toEqual([{ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true }]);
+  receive({ type: MessageType.ApprovalResolved, exchangeId, requestId: "r1", approved: true });
+  expect(screen.queryByRole("region", { name: "Approval request" })).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("working");
+});
+
+test("Esc declines and Ctrl+Enter approves, but only one request per key press (BR-012)", () => {
+  const exchangeId = send("Run both");
+  ask(exchangeId, "r1", "one");
+  ask(exchangeId, "r2", "two");
+  const input = screen.getByLabelText("Message");
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true, repeat: true });
+  expect(answers()).toEqual([{ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true }]);
+
+  receive({ type: MessageType.ApprovalResolved, exchangeId, requestId: "r1", approved: true });
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]).toEqual({ type: MessageType.ApprovalAnswer, requestId: "r2", approved: false });
+});
+
+test("a prompt is never an answer, and Ctrl+Enter never sends the prompt being typed (BR-018, TS-036)", () => {
+  const exchangeId = send("Run: echo hi > hi.txt");
+  ask(exchangeId, "r1", "echo hi > hi.txt");
+  send("yes");
+  expect(answers()).toHaveLength(0);
+  expect(screen.getByRole("region", { name: "Approval request" })).toBeTruthy();
+
+  const input = screen.getByLabelText<HTMLTextAreaElement>("Message");
+  fireEvent.change(input, { target: { value: "half a sentence" } });
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  expect(input.value).toBe("half a sentence");
+  expect(FakeWebSocket.latest.sent.filter((message) => message.type === MessageType.Prompt)).toHaveLength(2);
+});
+
+test("without a waiting card the shortcuts do nothing", () => {
+  send("hi");
+  fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Escape" });
+  expect(answers()).toHaveLength(0);
+});
+
+test("losing the connection removes the card and marks it as declined (BR-010, TS-020)", () => {
+  ask(send("Run: echo hi > hi.txt"), "r1", "echo hi > hi.txt");
+  act(() => FakeWebSocket.latest.close());
+  expect(screen.queryByRole("region", { name: "Approval request" })).toBeNull();
+  expect(screen.getByText(/· declined/)).toBeTruthy();
 });

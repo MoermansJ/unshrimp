@@ -5,7 +5,7 @@ export function PromptInput({ onSubmit }: PromptInputProps) {
   const [value, setValue] = useState("");
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+    if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.nativeEvent.isComposing) {
       return;
     }
     event.preventDefault();
