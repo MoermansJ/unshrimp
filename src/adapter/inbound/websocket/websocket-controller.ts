@@ -30,6 +30,12 @@ function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: s
     case MessageType.Prompt:
       conversation.handlePrompt(clientMessage.exchangeId, clientMessage.text);
       break;
+    case MessageType.RunCommand:
+      conversation.runCommand(clientMessage.exchangeId, clientMessage.command);
+      break;
+    case MessageType.MoveToBackground:
+      conversation.moveToBackground(clientMessage.exchangeId);
+      break;
     case MessageType.ApprovalAnswer:
       conversation.answerApproval(clientMessage.requestId, clientMessage.approved);
       break;

@@ -1,8 +1,11 @@
+import { CommandOutcomeKind } from "../domain/command/command-outcome-kind.ts";
+import type { CommandOutcome } from "../domain/command/command-outcome.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { ApprovalPart } from "./approval-part.ts";
 import { ApprovalStatus } from "./approval-status.ts";
 import type { CommandPart } from "./command-part.ts";
+import { ExchangeKind } from "./exchange-kind.ts";
 import { ExchangePartKind } from "./exchange-part-kind.ts";
 import type { ExchangePart } from "./exchange-part.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
@@ -54,8 +57,12 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
       }
       case MessageType.CommandOutput:
         return updateCommand(exchange, message.commandId, (part) => ({ ...part, output: part.output + message.text }));
-      case MessageType.CommandEnded:
-        return updateCommand(exchange, message.commandId, (part) => ({ ...part, outcome: message.outcome }));
+      case MessageType.CommandInBackground:
+        return { ...exchange, status: ExchangeStatus.Background };
+      case MessageType.CommandEnded: {
+        const ended = updateCommand(exchange, message.commandId, (part) => ({ ...part, outcome: message.outcome }));
+        return exchange.kind === ExchangeKind.Command ? finishCommand(ended, message.outcome, now) : ended;
+      }
       case MessageType.InputTakenBack:
       case MessageType.Suggestion:
         return exchange;
@@ -79,6 +86,11 @@ function updateCommand(exchange: Exchange, commandId: string, update: (part: Com
     part.kind === ExchangePartKind.Command && part.commandId === commandId ? update(part) : part,
   );
   return { ...exchange, parts };
+}
+
+function finishCommand(exchange: Exchange, { kind }: CommandOutcome, now: number): Exchange {
+  const status = kind === CommandOutcomeKind.Stopped ? ExchangeStatus.Stopped : ExchangeStatus.Complete;
+  return { ...exchange, status, finishedAt: now };
 }
 
 function isRequest(part: ExchangePart, requestId: string): part is ApprovalPart {

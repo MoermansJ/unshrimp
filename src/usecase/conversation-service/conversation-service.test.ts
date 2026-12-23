@@ -9,6 +9,7 @@ import type { ApprovalRequestMessage } from "../../domain/message/approval-reque
 import { MessageType } from "../../domain/message/message-type.ts";
 import type { ServerMessage } from "../../domain/message/server-message.ts";
 import type { Question } from "../../domain/question/question.ts";
+import type { ShellListener } from "../port/outbound/shell-port/shell-listener.ts";
 import type { AgentListener } from "../port/outbound/agent-port/agent-listener.ts";
 import { AgentEventKind } from "../port/outbound/agent-event/agent-event-kind.ts";
 
@@ -20,6 +21,7 @@ function open() {
   const sent: ServerMessage[] = [];
   const calls: string[][] = [];
   const canTakeBack = { value: true };
+  const shell = new Map<string, ShellListener>();
   let claude!: AgentListener;
   const service = new ConversationService(
     {
@@ -29,9 +31,23 @@ function open() {
           send: (...args) => void calls.push(["send", ...args]),
           takeBack: async (id) => (calls.push(["take back", id]), canTakeBack.value),
           stop: async (id) => void calls.push(["stop", id]),
+          share: ({ command, output, outcome }) => void calls.push(["share", command, output, outcome?.kind ?? "running"]),
           close: () => void calls.push(["close"]),
         };
       },
+    },
+    {
+      open: () => ({
+        run: (command, listener) => {
+          calls.push(["run", command]);
+          shell.set(command, listener);
+          return {
+            stop: () => listener.onEnd({ kind: CommandOutcomeKind.Stopped }),
+            moveToBackground: () => void calls.push(["background", command]),
+          };
+        },
+        close: () => void calls.push(["close shell"]),
+      }),
     },
     { send: (message) => sent.push(message) },
   );
@@ -44,6 +60,8 @@ function open() {
     startPrompt: (promptId: string) => claude.onEvent({ kind: AgentEventKind.PromptStarted, promptId }),
     endTurn: (failure?: string) => claude.onEvent({ kind: AgentEventKind.TurnEnded, failure }),
     claude,
+    print: (command: string, text: string) => shell.get(command)!.onOutput(text),
+    exit: (command: string, exitCode = 0) => shell.get(command)!.onEnd({ kind: CommandOutcomeKind.Exited, exitCode }),
     requests: () =>
       sent.filter((message): message is ApprovalRequestMessage => message.type === MessageType.ApprovalRequest),
     outline: () => sent.map((message) => `${message.type} ${message.exchangeId}`),
@@ -325,4 +343,103 @@ test("shows a suggestion only after a reply that was finished, with nothing queu
   endTurn();
   suggest();
   assert.deepEqual(suggestions(), [{ type: MessageType.Suggestion, exchangeId: "e4", text: "run the tests" }]);
+});
+
+test("a typed command runs without approval and is shared once it has ended (BR-007, BR-013, TS-010)", () => {
+  const { service, sent, calls, print, exit } = open();
+  service.runCommand("e1", "echo hello");
+  print("echo hello", "hello");
+  exit("echo hello");
+  assert.deepEqual(sent, [
+    { type: MessageType.InputStarted, exchangeId: "e1" },
+    { type: MessageType.CommandStarted, exchangeId: "e1", commandId: "e1", command: "echo hello" },
+    { type: MessageType.CommandOutput, exchangeId: "e1", commandId: "e1", text: "hello" },
+    {
+      type: MessageType.CommandEnded,
+      exchangeId: "e1",
+      commandId: "e1",
+      outcome: { kind: CommandOutcomeKind.Exited, exitCode: 0 },
+    },
+  ]);
+  assert.deepEqual(calls, [["run", "echo hello"], ["share", "echo hello", "hello", CommandOutcomeKind.Exited]]);
+});
+
+test("typed commands run one at a time, in order (BR-008, TS-015)", () => {
+  const { service, calls, exit } = open();
+  for (const command of ["sleep", "one", "two"]) {
+    service.runCommand(command, command);
+  }
+  const started = () => calls.filter(([name]) => name === "run").map(([, command]) => command);
+  assert.deepEqual(started(), ["sleep"]);
+  exit("sleep");
+  assert.deepEqual(started(), ["sleep", "one"]);
+  exit("one");
+  assert.deepEqual(started(), ["sleep", "one", "two"]);
+});
+
+test("prompts and typed commands are handled in the order they were sent (BR-018, TS-016, TS-033)", () => {
+  const { service, calls, endTurn, startPrompt, exit } = open();
+  service.handlePrompt("e1", "Tell me a story");
+  service.runCommand("e2", "echo done");
+  service.handlePrompt("e3", "What did it print?");
+  const order = () => calls.filter(([name]) => name !== "share").map(([name]) => name);
+  assert.deepEqual(order(), ["send"]);
+  endTurn();
+  assert.deepEqual(order(), ["send", "run"]);
+  exit("echo done");
+  assert.deepEqual(order(), ["send", "run", "send"]);
+  startPrompt("e3");
+  assert.deepEqual(calls.at(-1), ["send", "e3", "What did it print?"]);
+});
+
+test("a prompt that waits for a typed command can be taken back (TS-034)", async () => {
+  const { service, outline, calls, exit } = open();
+  service.runCommand("e1", "sleep");
+  service.handlePrompt("e2", "Delete the logs");
+  await service.takeBack("e2");
+  exit("sleep");
+  assert.equal(outline().includes("input_taken_back e2"), true);
+  assert.equal(calls.some(([name]) => name === "send"), false);
+});
+
+test("a typed command can be stopped, and the queue moves on (TS-017)", () => {
+  const { service, sent, calls } = open();
+  service.runCommand("e1", "ping");
+  service.runCommand("e2", "echo next");
+  service.stop("e1");
+  assert.equal(sent.some((message) => message.type === MessageType.CommandEnded && message.exchangeId === "e1"), true);
+  assert.deepEqual(calls.at(-1), ["run", "echo next"]);
+});
+
+test("a command in the background makes way, and each prompt brings its new output (BR-008, BR-013, TS-021)", () => {
+  const { service, outline, calls, print, exit, endTurn } = open();
+  const shared = () => calls.filter(([name]) => name === "share").map(([, , output, state]) => [output, state]);
+  service.runCommand("e1", "npm run dev");
+  service.handlePrompt("e2", "Is it running?");
+  print("npm run dev", "ready");
+  service.moveToBackground("e1");
+  assert.equal(outline().includes("command_in_background e1"), true);
+  assert.deepEqual(shared(), [["ready", "running"]]);
+  print("npm run dev", "GET /");
+  endTurn();
+  assert.deepEqual(shared().length, 1);
+  service.handlePrompt("e3", "And now?");
+  endTurn();
+  assert.deepEqual(shared().at(-1), ["GET /", "running"]);
+  service.stop("e1");
+  service.handlePrompt("e4", "And now?");
+  endTurn();
+  service.handlePrompt("e5", "And now?");
+  assert.deepEqual(shared().slice(2), [["", CommandOutcomeKind.Stopped]]);
+  assert.throws(() => exit("unknown"));
+});
+
+test("closing stops the shell and drops what was queued (BR-009, TS-004, TS-019)", () => {
+  const { service, calls, exit } = open();
+  service.runCommand("e1", "ping");
+  service.handlePrompt("e2", "What is this?");
+  service.close();
+  exit("ping");
+  assert.equal(calls.some(([name]) => name === "close shell"), true);
+  assert.equal(calls.some(([name]) => name === "send"), false);
 });

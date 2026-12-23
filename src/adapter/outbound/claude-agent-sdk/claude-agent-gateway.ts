@@ -4,11 +4,20 @@ import type { AgentPort } from "../../../usecase/port/outbound/agent-port/agent-
 import type { AgentSession } from "../../../usecase/port/outbound/agent-port/agent-session.ts";
 import type { RunQuery } from "./claude-query.ts";
 import { ClaudeSession } from "./claude-session.ts";
+import { OutputStore } from "./shared-command/output-store.ts";
 
 export class ClaudeAgentGateway implements AgentPort {
-  constructor(private readonly runQuery: RunQuery = query) {}
+  private readonly outputs: OutputStore;
+
+  constructor(
+    outputsFolder: string,
+    private readonly runQuery: RunQuery = query,
+  ) {
+    this.outputs = new OutputStore(outputsFolder);
+    this.outputs.prepare();
+  }
 
   open(listener: AgentListener): AgentSession {
-    return new ClaudeSession(this.runQuery, listener);
+    return new ClaudeSession(this.runQuery, listener, this.outputs);
   }
 }

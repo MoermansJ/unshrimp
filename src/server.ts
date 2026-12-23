@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { WebSocketServer } from "ws";
 import { ConversationService } from "./usecase/conversation-service/conversation-service.ts";
 import { ClaudeAgentGateway } from "./adapter/outbound/claude-agent-sdk/claude-agent-gateway.ts";
+import { PowershellGateway } from "./adapter/outbound/powershell/powershell-gateway.ts";
 import { handleConnection } from "./adapter/inbound/websocket/websocket-controller.ts";
 import { createStaticFileHandler } from "./adapter/inbound/http/static-file-handler.ts";
 import { createOwnOriginCheck } from "./adapter/inbound/websocket/own-origin-check.ts";
@@ -11,6 +13,11 @@ import { createOwnOriginCheck } from "./adapter/inbound/websocket/own-origin-che
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const clientDistDir = join(currentDir, "../client/dist");
 const developmentOrigins = process.argv.includes("--dev") ? ["http://localhost:5173"] : [];
+
+const SHUTDOWN_MS = 1000;
+
+const claude = new ClaudeAgentGateway(join(homedir(), ".unshrimp", "outputs"));
+const shell = new PowershellGateway(process.cwd());
 
 const httpServer = createServer(createStaticFileHandler(clientDistDir));
 
@@ -21,8 +28,15 @@ const webSocketServer = new WebSocketServer({
 });
 
 webSocketServer.on("connection", (socket) => {
-  handleConnection(socket, (page) => new ConversationService(new ClaudeAgentGateway(), page));
+  handleConnection(socket, (page) => new ConversationService(claude, shell, page));
 });
+
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
+  process.once(signal, () => {
+    webSocketServer.clients.forEach((socket) => socket.terminate());
+    setTimeout(() => process.exit(), SHUTDOWN_MS);
+  });
+}
 
 const port = Number(process.env.PORT ?? 3000);
 httpServer.listen(port, "127.0.0.1", () => {

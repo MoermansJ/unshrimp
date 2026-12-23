@@ -118,3 +118,11 @@ test("rejects answers that are empty or not text", () => {
     assert.throws(() => parseClientMessage(raw), ProtocolError);
   }
 });
+
+test("parses a typed command and its move to the background", () => {
+  const command = { type: MessageType.RunCommand, exchangeId: "e1", command: "npm run dev" };
+  assert.deepEqual(parseClientMessage(JSON.stringify(command)), command);
+  const move = { type: MessageType.MoveToBackground, exchangeId: "e1" };
+  assert.deepEqual(parseClientMessage(JSON.stringify(move)), move);
+  assert.throws(() => parseClientMessage(JSON.stringify({ ...command, command: "" })), ProtocolError);
+});

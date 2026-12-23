@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { ApprovalActionKind } from "../../../domain/approval/approval-action-kind.ts";
+import type { SharedCommand } from "../../../domain/command/shared-command.ts";
 import { AgentEventKind } from "../../../usecase/port/outbound/agent-event/agent-event-kind.ts";
 import type { AgentListener } from "../../../usecase/port/outbound/agent-port/agent-listener.ts";
 import type { AgentSession } from "../../../usecase/port/outbound/agent-port/agent-session.ts";
@@ -10,6 +12,8 @@ import { ClaudeCommands } from "./command/claude-commands.ts";
 import { readCommandResult } from "./command/command-result.ts";
 import { PromptInbox } from "./prompt-inbox.ts";
 import type { RunningClaude } from "./running-claude.ts";
+import { describeCommand } from "./shared-command/describe-command.ts";
+import type { OutputStore } from "./shared-command/output-store.ts";
 import { spawnClaude } from "./spawn-claude.ts";
 import { SdkContentBlockDeltaType } from "./sdk-message/sdk-content-block-delta-type.ts";
 import { SdkContentBlockType } from "./sdk-message/sdk-content-block-type.ts";
@@ -29,15 +33,18 @@ export class ClaudeSession implements AgentSession {
   private readonly gate: ApprovalGate;
   private readonly commands: ClaudeCommands;
   private readonly unfinishedPrompts = new Map<string, string>();
+  private readonly unsavedNotes = new Map<string, string>();
   private readonly startedPrompts = new Set<string>();
   private claude: RunningClaude | undefined;
   private sessionId: string | undefined;
   private hasText = false;
+  private isSavingNote = false;
   private isClosed = false;
 
   constructor(
     private readonly runQuery: RunQuery,
     private readonly listener: AgentListener,
+    private readonly outputs: OutputStore,
   ) {
     this.commands = new ClaudeCommands((event) => listener.onEvent(event));
     this.gate = new ApprovalGate(
@@ -58,6 +65,20 @@ export class ClaudeSession implements AgentSession {
       this.start();
     } else {
       this.claude.inbox.push(promptId, text);
+    }
+  }
+
+  share(command: SharedCommand): void {
+    if (this.isClosed) {
+      return;
+    }
+    for (const text of describeCommand(command, (output) => this.outputs.save(output))) {
+      const noteId = randomUUID();
+      this.unsavedNotes.set(noteId, text);
+      this.claude?.inbox.note(noteId, text);
+    }
+    if (this.claude === undefined) {
+      this.start();
     }
   }
 
@@ -100,6 +121,7 @@ export class ClaudeSession implements AgentSession {
       prompt: inbox,
       options: {
         abortController,
+        additionalDirectories: [this.outputs.folder],
         canUseTool: this.gate.canUseTool,
         disallowedTools: UNSUPPORTED_TOOLS,
         env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" },
@@ -117,6 +139,9 @@ export class ClaudeSession implements AgentSession {
       abortController.abort();
     };
     this.claude = { query, inbox, end };
+    for (const [noteId, text] of this.unsavedNotes) {
+      inbox.note(noteId, text);
+    }
     for (const [promptId, text] of this.unfinishedPrompts) {
       inbox.push(promptId, text);
     }
@@ -166,7 +191,10 @@ export class ClaudeSession implements AgentSession {
         }
         break;
       case SdkMessageType.User:
-        if (message.uuid !== undefined && this.unfinishedPrompts.has(message.uuid)) {
+        if (message.uuid !== undefined && this.unsavedNotes.delete(message.uuid)) {
+          this.sessionId = message.session_id;
+          this.isSavingNote = this.startedPrompts.size === 0;
+        } else if (message.uuid !== undefined && this.unfinishedPrompts.has(message.uuid)) {
           this.startedPrompts.add(message.uuid);
           this.listener.onEvent({ kind: AgentEventKind.PromptStarted, promptId: message.uuid });
         }
@@ -181,6 +209,10 @@ export class ClaudeSession implements AgentSession {
         break;
       }
       case SdkMessageType.Result:
+        if (this.isSavingNote) {
+          this.isSavingNote = false;
+          break;
+        }
         this.hasText = false;
         this.commands.endAll();
         this.reportBlockedActions(message);

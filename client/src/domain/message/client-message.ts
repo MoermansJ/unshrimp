@@ -3,10 +3,14 @@ import type { PromptMessage } from "./prompt-message.ts";
 import type { StopMessage } from "./stop-message.ts";
 import type { TakeBackMessage } from "./take-back-message.ts";
 import type { QuestionAnswerMessage } from "./question-answer-message.ts";
+import type { RunCommandMessage } from "./run-command-message.ts";
+import type { MoveToBackgroundMessage } from "./move-to-background-message.ts";
 
 export type ClientMessage =
   | ApprovalAnswerMessage
   | PromptMessage
   | StopMessage
   | TakeBackMessage
-  | QuestionAnswerMessage;
+  | QuestionAnswerMessage
+  | RunCommandMessage
+  | MoveToBackgroundMessage;

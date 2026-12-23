@@ -18,5 +18,8 @@ export enum MessageType {
   QuestionResolved = "question_resolved",
   Suggestion = "suggestion",
   QuestionAnswer = "question_answer",
+  CommandInBackground = "command_in_background",
+  RunCommand = "run_command",
+  MoveToBackground = "move_to_background",
   Error = "error",
 }

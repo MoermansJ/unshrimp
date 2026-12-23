@@ -17,6 +17,8 @@ function connect() {
     return {
       handlePrompt: (...args) => void calls.push(["prompt", ...args]),
       answerQuestion: (...args) => void calls.push(["question", ...args]),
+      runCommand: (...args) => void calls.push(["command", ...args]),
+      moveToBackground: (...args) => void calls.push(["background", ...args]),
       takeBack: async (...args) => void calls.push(["take back", ...args]),
       stop: (...args) => void calls.push(["stop", ...args]),
       answerApproval: (...args) => void calls.push(["answer", ...args]),
@@ -77,4 +79,11 @@ test("passes the answers to a question on to the conversation", () => {
   socket.emit("message", JSON.stringify({ type: MessageType.QuestionAnswer, requestId: "r1", answers: ["Blue"] }));
   socket.emit("message", JSON.stringify({ type: MessageType.QuestionAnswer, requestId: "r2" }));
   assert.deepEqual(calls, [["question", "r1", ["Blue"]], ["question", "r2", undefined]]);
+});
+
+test("passes a typed command on to the shell, never to Claude (BR-006)", () => {
+  const { socket, calls } = connect();
+  socket.emit("message", JSON.stringify({ type: MessageType.RunCommand, exchangeId: "e1", command: "npm run dev" }));
+  socket.emit("message", JSON.stringify({ type: MessageType.MoveToBackground, exchangeId: "e1" }));
+  assert.deepEqual(calls, [["command", "e1", "npm run dev"], ["background", "e1"]]);
 });

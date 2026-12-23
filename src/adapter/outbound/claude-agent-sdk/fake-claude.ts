@@ -4,6 +4,7 @@ import type { AskUser } from "../../../usecase/port/outbound/agent-port/ask-user
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
 import type { ClaudeQuery } from "./claude-query.ts";
 import { ClaudeSession } from "./claude-session.ts";
+import { OutputStore } from "./shared-command/output-store.ts";
 
 export class FakeClaude {
   readonly options: Options[] = [];
@@ -17,11 +18,8 @@ export class FakeClaude {
   private wake: () => void = () => {};
 
   constructor(requestApproval: RequestApproval = async () => true, askUser: AskUser = async () => undefined) {
-    this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), {
-      onEvent: (event) => this.events.push(event),
-      requestApproval,
-      askUser,
-    });
+    const listener = { onEvent: (event: AgentEvent) => void this.events.push(event), requestApproval, askUser };
+    this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), listener, new OutputStore("outputs"));
   }
 
   async emit(...messages: Record<string, unknown>[]): Promise<void> {

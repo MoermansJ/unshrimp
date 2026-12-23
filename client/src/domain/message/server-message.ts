@@ -12,6 +12,7 @@ import type { InputTakenBackMessage } from "./input-taken-back-message.ts";
 import type { QuestionRequestMessage } from "./question-request-message.ts";
 import type { QuestionResolvedMessage } from "./question-resolved-message.ts";
 import type { SuggestionMessage } from "./suggestion-message.ts";
+import type { CommandInBackgroundMessage } from "./command-in-background-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
@@ -29,4 +30,5 @@ export type ServerMessage =
   | QuestionRequestMessage
   | QuestionResolvedMessage
   | SuggestionMessage
+  | CommandInBackgroundMessage
   | ErrorMessage;

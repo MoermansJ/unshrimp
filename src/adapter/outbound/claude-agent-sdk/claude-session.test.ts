@@ -281,3 +281,41 @@ test("passes on what Claude suggests as the next prompt (FR-023)", async () => {
   await claude.emit(result(), { type: "prompt_suggestion", suggestion: "run the tests" });
   assert.deepEqual(claude.events.at(-1), { kind: AgentEventKind.Suggestion, text: "run the tests" });
 });
+
+test("adds a typed command to the conversation without asking Claude anything (BR-013, TS-030)", async () => {
+  const claude = new FakeClaude();
+  claude.session.share({ command: "echo hi", output: "hi", outcome: { kind: CommandOutcomeKind.Exited, exitCode: 0 } });
+  await claude.settle();
+  const notes = claude.prompts.map(({ uuid, message, shouldQuery }) => ({ uuid: uuid!, text: message.content, shouldQuery }));
+  assert.deepEqual(notes.map(({ text, shouldQuery }) => [text, shouldQuery]), [
+    ["<bash-input>echo hi</bash-input>", false],
+    ["<bash-stdout>hi</bash-stdout><bash-stderr></bash-stderr>", false],
+  ]);
+  claude.session.send("p1", "hi");
+  for (const { uuid } of notes) {
+    await claude.emit(started(uuid), result());
+  }
+  assert.deepEqual(claude.events, []);
+  await claude.emit(started("p1"), result());
+  assert.deepEqual(claude.events, [
+    { kind: AgentEventKind.PromptStarted, promptId: "p1" },
+    { kind: AgentEventKind.TurnEnded },
+  ]);
+});
+
+test("a command that is added during a reply does not hide the end of that reply", async () => {
+  const claude = new FakeClaude();
+  claude.session.send("p1", "hi");
+  await claude.emit(started("p1"));
+  claude.session.share({ command: "npm run dev", output: "ready" });
+  await claude.settle();
+  await claude.emit(...claude.prompts.slice(1).map(({ uuid }) => started(uuid!)), result());
+  assert.deepEqual(claude.events.at(-1), { kind: AgentEventKind.TurnEnded });
+});
+
+test("does not start Claude again for a command that ends while the page closes (BR-009)", () => {
+  const claude = new FakeClaude();
+  claude.session.close();
+  claude.session.share({ command: "ping", output: "", outcome: { kind: CommandOutcomeKind.Stopped } });
+  assert.equal(claude.options.length, 0);
+});

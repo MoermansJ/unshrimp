@@ -8,8 +8,13 @@ import type { AgentEvent } from "../port/outbound/agent-event/agent-event.ts";
 import type { AgentPort } from "../port/outbound/agent-port/agent-port.ts";
 import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts";
 import type { PagePort } from "../port/outbound/page-port/page-port.ts";
+import type { ShellPort } from "../port/outbound/shell-port/shell-port.ts";
+import type { ShellSession } from "../port/outbound/shell-port/shell-session.ts";
 import type { ActiveReply } from "./active-reply.ts";
+import { InputKind } from "./input-kind.ts";
+import type { PendingInput } from "./pending-input.ts";
 import { ReplyEnding } from "./reply-ending.ts";
+import { TypedCommands } from "./typed-commands.ts";
 import { WaitingRequests } from "./waiting-requests.ts";
 
 export class ConversationService implements ConversationPort {
@@ -20,6 +25,9 @@ export class ConversationService implements ConversationPort {
     this.send({ type: MessageType.QuestionResolved, exchangeId, requestId, ...(answers && { answers }) }),
   );
   private readonly session: AgentSession;
+  private readonly shell: ShellSession;
+  private readonly commands: TypedCommands;
+  private readonly pending: PendingInput[] = [];
   private readonly queuedPrompts: string[] = [];
   private active: ActiveReply | undefined;
   private canSuggestFor: string | undefined;
@@ -27,6 +35,7 @@ export class ConversationService implements ConversationPort {
 
   constructor(
     agent: AgentPort,
+    shell: ShellPort,
     private readonly page: PagePort,
   ) {
     this.session = agent.open({
@@ -34,18 +43,36 @@ export class ConversationService implements ConversationPort {
       requestApproval: (action) => this.requestApproval(action),
       askUser: (questions) => this.askUser(questions),
     });
+    this.shell = shell.open();
+    this.commands = new TypedCommands(
+      this.shell,
+      (message) => this.send(message),
+      (command) => this.session.share(command),
+      () => this.startPending(),
+    );
   }
 
   handlePrompt(exchangeId: string, text: string): void {
-    if (this.active === undefined) {
-      this.begin(exchangeId);
-    } else {
-      this.queuedPrompts.push(exchangeId);
-    }
-    this.session.send(exchangeId, text);
+    this.pending.push({ kind: InputKind.Prompt, exchangeId, text });
+    this.startPending();
+  }
+
+  runCommand(exchangeId: string, command: string): void {
+    this.pending.push({ kind: InputKind.Command, exchangeId, text: command });
+    this.startPending();
+  }
+
+  moveToBackground(exchangeId: string): void {
+    this.commands.moveToBackground(exchangeId);
   }
 
   async takeBack(exchangeId: string): Promise<void> {
+    const place = this.pending.findIndex((input) => input.exchangeId === exchangeId);
+    if (place >= 0) {
+      this.pending.splice(place, 1);
+      this.send({ type: MessageType.InputTakenBack, exchangeId });
+      return;
+    }
     if (!this.queuedPrompts.includes(exchangeId) || !(await this.session.takeBack(exchangeId))) {
       return;
     }
@@ -55,6 +82,9 @@ export class ConversationService implements ConversationPort {
   }
 
   stop(exchangeId: string): void {
+    if (this.commands.stop(exchangeId)) {
+      return;
+    }
     if (this.active?.exchangeId !== exchangeId || this.active.ending !== undefined) {
       return;
     }
@@ -85,7 +115,9 @@ export class ConversationService implements ConversationPort {
 
   close(): void {
     this.isClosed = true;
+    this.pending.length = 0;
     this.refuseRequests();
+    this.shell.close();
     this.session.close();
   }
 
@@ -130,6 +162,35 @@ export class ConversationService implements ConversationPort {
     }
   }
 
+  private startPending(): void {
+    const [next] = this.pending;
+    if (next === undefined || !this.canStart(next)) {
+      return;
+    }
+    this.pending.shift();
+    if (next.kind === InputKind.Command) {
+      this.send({ type: MessageType.InputStarted, exchangeId: next.exchangeId });
+      this.commands.start(next.exchangeId, next.text);
+    } else {
+      this.passToClaude(next);
+    }
+    this.startPending();
+  }
+
+  private canStart({ kind }: PendingInput): boolean {
+    return !this.commands.isBusy && (kind === InputKind.Prompt || this.active === undefined);
+  }
+
+  private passToClaude({ exchangeId, text }: PendingInput): void {
+    this.commands.shareNewOutput();
+    if (this.active === undefined) {
+      this.begin(exchangeId);
+    } else {
+      this.queuedPrompts.push(exchangeId);
+    }
+    this.session.send(exchangeId, text);
+  }
+
   private begin(exchangeId: string): void {
     this.active = { exchangeId };
     this.canSuggestFor = undefined;
@@ -144,11 +205,13 @@ export class ConversationService implements ConversationPort {
     } else if (ending === undefined && failure !== undefined) {
       this.send({ type: MessageType.Error, exchangeId, message: failure });
     } else {
-      this.canSuggestFor = ending === undefined ? exchangeId : undefined;
+      this.canSuggestFor = ending === undefined && this.pending.length === 0 ? exchangeId : undefined;
       this.send({ type: MessageType.ReplyComplete, exchangeId });
     }
     const next = this.queuedPrompts.shift();
-    if (next !== undefined) {
+    if (next === undefined) {
+      this.startPending();
+    } else {
       this.begin(next);
     }
   }

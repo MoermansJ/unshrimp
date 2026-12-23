@@ -6,18 +6,27 @@ export class PromptInbox implements AsyncIterable<SDKUserMessage> {
   private isClosed = false;
 
   push(promptId: string, text: string): void {
-    this.prompts.push({
-      type: "user",
-      message: { role: "user", content: text },
-      parent_tool_use_id: null,
-      uuid: promptId as SDKUserMessage["uuid"],
-      priority: "next",
-    });
-    this.wake();
+    this.add(promptId, text);
+  }
+
+  note(noteId: string, text: string): void {
+    this.add(noteId, text, { shouldQuery: false });
   }
 
   close(): void {
     this.isClosed = true;
+    this.wake();
+  }
+
+  private add(id: string, text: string, options: Partial<SDKUserMessage> = {}): void {
+    this.prompts.push({
+      type: "user",
+      message: { role: "user", content: text },
+      parent_tool_use_id: null,
+      uuid: id as SDKUserMessage["uuid"],
+      priority: "next",
+      ...options,
+    });
     this.wake();
   }
 

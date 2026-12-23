@@ -49,6 +49,14 @@ export function parseClientMessage(raw: string): ClientMessage {
         exchangeId: requireString(record, "exchangeId"),
         text: requireString(record, "text"),
       };
+    case MessageType.RunCommand:
+      return {
+        type: MessageType.RunCommand,
+        exchangeId: requireString(record, "exchangeId"),
+        command: requireString(record, "command"),
+      };
+    case MessageType.MoveToBackground:
+      return { type: MessageType.MoveToBackground, exchangeId: requireString(record, "exchangeId") };
     case MessageType.ApprovalAnswer:
       return {
         type: MessageType.ApprovalAnswer,
