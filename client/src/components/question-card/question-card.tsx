@@ -1,6 +1,7 @@
 import { useImperativeHandle, useState } from "react";
 import type { QuestionOption } from "../../domain/question/question-option.ts";
 import type { MenuOption } from "../menu/menu-option.ts";
+import { MenuKeyScope } from "../menu/menu-key-scope.ts";
 import { Menu } from "../menu/menu.tsx";
 import { useMenuKeys } from "../menu/use-menu-keys.ts";
 import { describeChoice } from "./describe-choice.ts";
@@ -60,6 +61,7 @@ export function QuestionCard({ ref, request, isFirst, hasKeys, onType, onAnswer 
 
   useMenuKeys({
     isActive: hasKeys,
+    scope: MenuKeyScope.Page,
     count: options.length + 1,
     marked,
     hasNumbers: true,

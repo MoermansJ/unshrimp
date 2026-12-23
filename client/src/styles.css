@@ -294,6 +294,57 @@ body {
   color: var(--accent);
 }
 
+.small-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.picker {
+  position: relative;
+}
+
+.picker-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: min(440px, 80vw);
+  max-height: 50dvh;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--active);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.picker-list .menu {
+  gap: 2px;
+}
+
+.picker-list .menu-option {
+  padding: 6px 10px;
+  border-color: transparent;
+}
+
+.picker-list .menu-option.marked {
+  background: var(--hover);
+}
+
+.picker-list .menu-option[aria-selected="true"] .menu-label {
+  color: var(--accent);
+}
+
+.message-problem {
+  margin-top: 6px;
+  color: var(--err);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
 .message-hint {
   font-size: 12px;
   line-height: 16px;

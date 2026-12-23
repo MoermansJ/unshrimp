@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
+import { MenuKeyScope } from "./menu-key-scope.ts";
 import type { MenuKeys } from "./menu-keys.ts";
 
 export function useMenuKeys(keys: MenuKeys): void {
@@ -24,11 +25,11 @@ export function useMenuKeys(keys: MenuKeys): void {
   }, [isActive]);
 }
 
-function canUseKeys({ target }: KeyboardEvent, { onlyFromInput }: MenuKeys): boolean {
-  if (!(target instanceof HTMLElement)) {
+function canUseKeys({ target }: KeyboardEvent, { scope }: MenuKeys): boolean {
+  if (!(target instanceof HTMLElement) || scope === MenuKeyScope.Everywhere) {
     return true;
   }
-  return onlyFromInput ? target.matches("textarea, body") : !target.matches("button, input, select, a");
+  return scope === MenuKeyScope.Input ? target.matches("textarea, body") : !target.matches("button, input, select, a");
 }
 
 function runKey(key: string, isRepeat: boolean, keys: MenuKeys): boolean {

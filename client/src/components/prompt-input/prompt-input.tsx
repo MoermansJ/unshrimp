@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { PromptInputProps } from "./prompt-input-props.ts";
 
 export function PromptInput(props: PromptInputProps) {
-  const { value, isReplying = false, inputRef, controls, onChange, onSubmit, onTakeBack } = props;
+  const { value, isReplying = false, inputRef, controls, problem, onChange, onSubmit, onTakeBack } = props;
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     if (event.nativeEvent.isComposing) {
       return;
@@ -45,6 +45,11 @@ export function PromptInput(props: PromptInputProps) {
         <div className="message-controls">{controls}</div>
         <div className="message-hint">enter {value.startsWith("!") ? "run" : "send"} · shift+enter newline</div>
       </div>
+      {problem && (
+        <div className="message-problem" role="alert">
+          {problem}
+        </div>
+      )}
     </div>
   );
 }

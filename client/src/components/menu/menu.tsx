@@ -1,6 +1,6 @@
 import type { MenuProps } from "./menu-props.ts";
 
-export function Menu({ label, options, marked, selected, hasNumbers = false, onChoose }: MenuProps) {
+export function Menu({ label, options, marked, current = marked, selected, hasNumbers = false, onChoose }: MenuProps) {
   return (
     <div
       className="menu"
@@ -17,7 +17,7 @@ export function Menu({ label, options, marked, selected, hasNumbers = false, onC
           role="option"
           tabIndex={-1}
           disabled={option.isDisabled}
-          aria-selected={selected ? selected.includes(index) : index === marked}
+          aria-selected={selected ? selected.includes(index) : index === current}
           onClick={() => onChoose(index)}
         >
           <span className="menu-mark" aria-hidden="true">

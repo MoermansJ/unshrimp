@@ -1,3 +1,5 @@
+import type { ApprovalMode } from "../domain/settings/approval-mode.ts";
+import type { EffortLevel } from "../domain/settings/effort-level.ts";
 import type { Conversation } from "./conversation.ts";
 
 export interface UseConversationResult extends Conversation {
@@ -8,6 +10,9 @@ export interface UseConversationResult extends Conversation {
   stop: (exchangeId: string) => void;
   answerApproval: (requestId: string, approved: boolean) => void;
   answerQuestion: (requestId: string, answers: string[] | undefined) => void;
+  chooseMode: (mode: ApprovalMode) => void;
+  chooseModel: (model: string | undefined) => void;
+  chooseEffort: (effort: EffortLevel | undefined) => void;
   startReply: () => void;
   endReply: () => void;
 }

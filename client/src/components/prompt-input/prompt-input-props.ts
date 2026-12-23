@@ -5,6 +5,7 @@ export interface PromptInputProps {
   isReplying?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
   controls?: ReactNode;
+  problem?: string;
   onChange: (text: string) => void;
   onSubmit: (text: string) => void;
   onTakeBack: () => void;

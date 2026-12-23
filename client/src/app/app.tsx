@@ -1,10 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useApprovalShortcuts } from "../components/approval-card/use-approval-shortcuts.ts";
 import { BackgroundButton } from "../components/background-button/background-button.tsx";
 import { useBackgroundShortcut } from "../components/background-button/use-background-shortcut.ts";
 import { ExchangeList } from "../components/exchange-list/exchange-list.tsx";
 import { PromptInput } from "../components/prompt-input/prompt-input.tsx";
 import type { QuestionCardHandle } from "../components/question-card/question-card-handle.ts";
+import type { OpenPicker } from "../components/session-controls/open-picker.ts";
+import { SessionControls } from "../components/session-controls/session-controls.tsx";
 import { Sidebar } from "../components/sidebar/sidebar.tsx";
 import { StopButton } from "../components/stop-button/stop-button.tsx";
 import { useStopShortcut } from "../components/stop-button/use-stop-shortcut.ts";
@@ -21,7 +23,8 @@ import { summarizeSession } from "../session/summarize-session.ts";
 
 export function App() {
   const conversation = useConversation();
-  const { exchanges, draft, setAsideDraft, suggestion, setDraft, takeBack, stop, moveToBackground } = conversation;
+  const { exchanges, draft, setAsideDraft, settings, suggestion, setDraft, takeBack, stop, moveToBackground } = conversation;
+  const [openPicker, setOpenPicker] = useState<OpenPicker>();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const questionRef = useRef<QuestionCardHandle>(null);
   const waiting = exchanges.toReversed().flatMap(waitingRequests);
@@ -80,22 +83,38 @@ export function App() {
               inputRef={inputRef}
               controls={
                 <>
+                  {settings && (
+                    <SessionControls
+                      settings={settings}
+                      openPicker={openPicker}
+                      onOpen={setOpenPicker}
+                      onMode={conversation.chooseMode}
+                      onModel={conversation.chooseModel}
+                      onEffort={conversation.chooseEffort}
+                    />
+                  )}
                   {working && <StopButton hasShortcut={!firstRequest} onStop={() => stop(working.id)} />}
                   {runningCommand && <BackgroundButton onMove={() => moveToBackground(runningCommand.id)} />}
                 </>
               }
+              problem={conversation.problem}
               onChange={setDraft}
               onSubmit={submit}
               onTakeBack={() => queued && takeBackIntoInput(queued.id)}
             />
             {suggestion && canSuggest && (
-              <SuggestionMenu label="Suggested prompt" suggestions={[suggestion.text]} onChoose={() => fillIn(suggestion.text)} />
+              <SuggestionMenu
+                label="Suggested prompt"
+                suggestions={[suggestion.text]}
+                hasKeys={openPicker === undefined}
+                onChoose={() => fillIn(suggestion.text)}
+              />
             )}
             <ExchangeList
               exchanges={exchanges}
               waiting={waiting}
               questionRef={questionRef}
-              hasQuestionKeys={isReplying && draft === ""}
+              hasQuestionKeys={isReplying && draft === "" && openPicker === undefined}
               onStop={stop}
               onTakeBack={takeBackIntoInput}
               onType={focusInput}

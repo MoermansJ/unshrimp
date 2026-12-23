@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ClientMessage } from "../domain/message/client-message.ts";
 import { MessageType } from "../domain/message/message-type.ts";
+import type { ApprovalMode } from "../domain/settings/approval-mode.ts";
+import type { EffortLevel } from "../domain/settings/effort-level.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Conversation } from "./conversation.ts";
 import { ExchangeKind } from "./exchange-kind.ts";
@@ -106,6 +108,18 @@ export function useConversation(): UseConversationResult {
     [send],
   );
 
+  const chooseMode = useCallback((mode: ApprovalMode) => void send({ type: MessageType.ChooseMode, mode }), [send]);
+
+  const chooseModel = useCallback(
+    (model: string | undefined) => void send({ type: MessageType.ChooseModel, model }),
+    [send],
+  );
+
+  const chooseEffort = useCallback(
+    (effort: EffortLevel | undefined) => void send({ type: MessageType.ChooseEffort, effort }),
+    [send],
+  );
+
   const startReply = useCallback(
     () => setConversation((previous) => ({ ...previous, draft: "", setAsideDraft: previous.draft })),
     [],
@@ -126,6 +140,9 @@ export function useConversation(): UseConversationResult {
     stop,
     answerApproval,
     answerQuestion,
+    chooseMode,
+    chooseModel,
+    chooseEffort,
     startReply,
     endReply,
   };

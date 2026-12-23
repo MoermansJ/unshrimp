@@ -3,6 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApprovalActionKind } from "../domain/approval/approval-action-kind.ts";
 import { CommandOutcomeKind } from "../domain/command/command-outcome-kind.ts";
 import { MessageType } from "../domain/message/message-type.ts";
+import { ApprovalMode } from "../domain/settings/approval-mode.ts";
+import { EffortLevel } from "../domain/settings/effort-level.ts";
+import type { ModelChoice } from "../domain/settings/model-choice.ts";
+import type { SessionSettings } from "../domain/settings/session-settings.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Question } from "../domain/question/question.ts";
 import { App } from "./app.tsx";
@@ -482,4 +486,85 @@ test("a typed command can move to the background and still be stopped from its b
 test("disconnects as soon as the page is left, so that everything stops (BR-009, TS-019)", () => {
   act(() => void window.dispatchEvent(new Event("pagehide")));
   expect(FakeWebSocket.latest.readyState).toBe(3);
+});
+
+function model(name: string, ...effortLevels: EffortLevel[]) {
+  return { id: name.toLowerCase(), name, description: "", effortLevels };
+}
+
+const { Low, Medium, High, Max } = EffortLevel;
+const modelA = model("A", Low, Medium, High, Max);
+const modelB = model("B", Low, Medium, High);
+const modelC = model("C");
+
+function showSettings(current: ModelChoice, effort?: EffortLevel, more: Partial<SessionSettings> = {}, problem?: string): void {
+  const agent = { models: [modelA, modelB, modelC], model: current, effort };
+  const settings = { mode: ApprovalMode.AskFirst, remembered: { model: current.id, effort }, agent, ...more };
+  receive({ type: MessageType.Settings, settings, problem });
+}
+
+function optionNames(): (string | null)[] {
+  return screen.getAllByRole("option").map((option) => option.querySelector(".menu-label")!.textContent);
+}
+
+test("the approval mode control shows the mode that is really active (BR-014, TS-039, TS-042)", () => {
+  showSettings(modelA, High);
+  fireEvent.click(screen.getByRole("button", { name: "Approval mode: Ask first" }));
+  expect(optionNames()).toEqual(["Ask first", "Accept edits", "Plan"]);
+  press("ArrowDown");
+  press("Enter");
+  expect(FakeWebSocket.latest.sent).toEqual([{ type: MessageType.ChooseMode, mode: ApprovalMode.AcceptEdits }]);
+  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.getByRole("button", { name: "Approval mode: Ask first" })).toBeTruthy();
+
+  showSettings(modelA, High, {}, "The approval mode could not be changed.");
+  expect(screen.getByRole("alert").textContent).toContain("could not be changed");
+  showSettings(modelA, High, { mode: ApprovalMode.AcceptEdits });
+  expect(screen.getByRole("button", { name: "Approval mode: Accept edits" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("offers only the effort levels that the model supports (BR-020, BR-021, TS-045)", () => {
+  showSettings(modelA, Max);
+  fireEvent.click(screen.getByRole("button", { name: "Model: A" }));
+  fireEvent.click(screen.getByRole("option", { name: /B$/ }));
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.ChooseModel, model: "b" });
+
+  showSettings(modelB, High);
+  fireEvent.click(screen.getByRole("button", { name: "Effort: High effort" }));
+  expect(optionNames()).toEqual(["Use Claude default", "Low", "Medium", "High"]);
+  press("Escape");
+  expect(screen.queryByRole("option")).toBeNull();
+
+  showSettings(modelC);
+  const effort = screen.getByRole<HTMLButtonElement>("button", { name: "Effort: No effort levels" });
+  expect(effort.disabled).toBe(true);
+  expect(effort.title).toContain("C has no effort levels");
+});
+
+test("Use Claude default forgets the remembered choice (BR-023, TS-044)", () => {
+  showSettings(modelB, High);
+  fireEvent.click(screen.getByRole("button", { name: "Model: B" }));
+  fireEvent.click(screen.getByRole("option", { name: /Use Claude default/ }));
+  expect(FakeWebSocket.latest.sent).toEqual([{ type: MessageType.ChooseModel }]);
+});
+
+test("the keys of an open control reach neither Claude nor a question (BR-036)", () => {
+  const exchangeId = send("Ask me");
+  showSettings(modelA, High);
+  wait(1000);
+  askQuestion(exchangeId, "r1", color);
+  fireEvent.click(screen.getByRole("button", { name: "Model: A" }));
+  press("Escape");
+  expect(givenAnswers()).toEqual([]);
+  press("Escape");
+  expect(givenAnswers()).toHaveLength(1);
+});
+
+test("a file that was changed without a card shows its change (TS-039)", () => {
+  const exchangeId = send("Change red to blue");
+  const action = { kind: ApprovalActionKind.FileEdit, path: "notes.txt", before: "red", after: "blue", everyOccurrence: false } as const;
+  receive({ type: MessageType.FileChanged, exchangeId, action });
+  const reply = screen.getByRole("article").textContent;
+  expect(reply).toContain("notes.txt- red+ blue");
 });

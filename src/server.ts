@@ -17,7 +17,7 @@ const developmentOrigins = process.argv.includes("--dev") ? ["http://localhost:5
 
 const SHUTDOWN_MS = 1000;
 
-const ownFolder = join(homedir(), ".unshrimp");
+const ownFolder = process.env.UNSHRIMP_FOLDER ?? join(homedir(), ".unshrimp");
 const projectFolder = process.cwd();
 const claude = new ClaudeAgentGateway(projectFolder, join(ownFolder, "outputs"));
 const choices = new SettingsFile(join(ownFolder, "settings.json"));
