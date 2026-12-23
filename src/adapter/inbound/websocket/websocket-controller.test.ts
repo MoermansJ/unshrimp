@@ -15,7 +15,9 @@ function connect() {
   handleConnection(socket as unknown as Parameters<typeof handleConnection>[0], (openedPage) => {
     page = openedPage;
     return {
-      handlePrompt: async (...args) => void calls.push(["prompt", ...args]),
+      handlePrompt: (...args) => void calls.push(["prompt", ...args]),
+      takeBack: async (...args) => void calls.push(["take back", ...args]),
+      stop: (...args) => void calls.push(["stop", ...args]),
       answerApproval: (...args) => void calls.push(["answer", ...args]),
       close: () => void calls.push(["close"]),
     };
@@ -35,14 +37,12 @@ test("passes an approval answer on to the conversation", () => {
   assert.deepEqual(calls, [["answer", "r1", false]]);
 });
 
-test("refuses a stop and a take back until the conversation can handle them", () => {
-  const { socket, sent, calls } = connect();
+test("passes a stop and a take back on to the conversation", () => {
+  const { socket, calls } = connect();
   for (const type of [MessageType.Stop, MessageType.TakeBack]) {
     socket.emit("message", JSON.stringify({ type, exchangeId: "e1" }));
   }
-  const refusal = { type: MessageType.Error, exchangeId: "", message: "this is not possible yet" };
-  assert.deepEqual(calls, []);
-  assert.deepEqual(sent, [refusal, refusal]);
+  assert.deepEqual(calls, [["stop", "e1"], ["take back", "e1"]]);
 });
 
 test("sends what the conversation says to the page", () => {

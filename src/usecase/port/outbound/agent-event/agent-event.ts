@@ -1,5 +1,16 @@
 import type { AgentChunkEvent } from "./agent-chunk-event.ts";
-import type { AgentCompleteEvent } from "./agent-complete-event.ts";
+import type { AgentCommandEndedEvent } from "./agent-command-ended-event.ts";
+import type { AgentCommandOutputEvent } from "./agent-command-output-event.ts";
+import type { AgentCommandStartedEvent } from "./agent-command-started-event.ts";
+import type { AgentPromptStartedEvent } from "./agent-prompt-started-event.ts";
 import type { AgentToolDeniedEvent } from "./agent-tool-denied-event.ts";
+import type { AgentTurnEndedEvent } from "./agent-turn-ended-event.ts";
 
-export type AgentEvent = AgentChunkEvent | AgentCompleteEvent | AgentToolDeniedEvent;
+export type AgentEvent =
+  | AgentPromptStartedEvent
+  | AgentChunkEvent
+  | AgentCommandStartedEvent
+  | AgentCommandOutputEvent
+  | AgentCommandEndedEvent
+  | AgentToolDeniedEvent
+  | AgentTurnEndedEvent;

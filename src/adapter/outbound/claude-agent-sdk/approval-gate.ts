@@ -13,7 +13,7 @@ export class ApprovalGate {
 
   constructor(
     private readonly requestApproval: RequestApproval,
-    private readonly stopClaude: () => void,
+    private readonly interruptClaude: () => void,
   ) {}
 
   wasDeclined(toolUseId: string): boolean {
@@ -41,7 +41,7 @@ export class ApprovalGate {
       };
     }
     if (hookInput.agent_id) {
-      this.stopClaude();
+      this.interruptClaude();
     }
     return {
       continue: false,

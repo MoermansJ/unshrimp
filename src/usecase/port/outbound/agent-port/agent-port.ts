@@ -1,10 +1,6 @@
-import type { AgentEvent } from "../agent-event/agent-event.ts";
-import type { RequestApproval } from "./request-approval.ts";
+import type { AgentListener } from "./agent-listener.ts";
+import type { AgentSession } from "./agent-session.ts";
 
 export interface AgentPort {
-  sendPrompt(
-    text: string,
-    requestApproval: RequestApproval,
-    signal: AbortSignal,
-  ): AsyncIterable<AgentEvent>;
+  open(listener: AgentListener): AgentSession;
 }

@@ -16,11 +16,7 @@ export function handleConnection(
   socket.on("close", () => conversation.close());
 }
 
-async function handleRawMessage(
-  page: PagePort,
-  conversation: ConversationPort,
-  raw: string
-): Promise<void> {
+function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: string): void {
   let clientMessage;
   try {
     clientMessage = parseClientMessage(raw);
@@ -32,14 +28,16 @@ async function handleRawMessage(
 
   switch (clientMessage.type) {
     case MessageType.Prompt:
-      await conversation.handlePrompt(clientMessage.exchangeId, clientMessage.text);
+      conversation.handlePrompt(clientMessage.exchangeId, clientMessage.text);
       break;
     case MessageType.ApprovalAnswer:
       conversation.answerApproval(clientMessage.requestId, clientMessage.approved);
       break;
     case MessageType.Stop:
+      conversation.stop(clientMessage.exchangeId);
+      break;
     case MessageType.TakeBack:
-      page.send({ type: MessageType.Error, exchangeId: "", message: "this is not possible yet" });
+      void conversation.takeBack(clientMessage.exchangeId);
       break;
   }
 }
