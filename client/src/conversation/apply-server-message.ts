@@ -1,11 +1,11 @@
 import { CommandOutcomeKind } from "../domain/command/command-outcome-kind.ts";
 import type { CommandOutcome } from "../domain/command/command-outcome.ts";
 import { MessageType } from "../domain/message/message-type.ts";
-import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { ApprovalPart } from "./approval-part.ts";
 import { ApprovalStatus } from "./approval-status.ts";
 import type { CommandPart } from "./command-part.ts";
 import { ExchangeKind } from "./exchange-kind.ts";
+import type { ExchangeMessage } from "./exchange-message.ts";
 import { ExchangePartKind } from "./exchange-part-kind.ts";
 import type { ExchangePart } from "./exchange-part.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
@@ -13,7 +13,7 @@ import type { Exchange } from "./exchange.ts";
 import { failExchange } from "./fail-exchange.ts";
 import { QuestionStatus } from "./question-status.ts";
 
-export function applyServerMessage(exchanges: Exchange[], message: ServerMessage, now: number): Exchange[] {
+export function applyServerMessage(exchanges: Exchange[], message: ExchangeMessage, now: number): Exchange[] {
   return exchanges.map((exchange) => {
     if (exchange.id !== message.exchangeId) {
       return exchange;
@@ -45,6 +45,8 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
           part.kind === ExchangePartKind.Question && part.requestId === requestId ? { ...part, answers, status } : part;
         return { ...exchange, parts: parts.map(settle) };
       }
+      case MessageType.FileChanged:
+        return { ...exchange, parts: [...parts, { kind: ExchangePartKind.FileChange, action: message.action }] };
       case MessageType.ToolDenied:
         return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Notice, text: message.message }] };
       case MessageType.InputStarted:

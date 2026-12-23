@@ -71,10 +71,16 @@ export function useConversation(): UseConversationResult {
           : { type: MessageType.RunCommand, exchangeId: id, command },
       );
       const kind = command === undefined ? ExchangeKind.Prompt : ExchangeKind.Command;
-      setConversation(({ exchanges, setAsideDraft }) => {
+      setConversation((previous) => {
+        const { exchanges } = previous;
         const status = exchanges.some(holdsUpQueue) ? ExchangeStatus.Queued : ExchangeStatus.Working;
         const exchange: Exchange = { id, kind, prompt: text, parts: [], status, startedAt: Date.now() };
-        return { exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges], draft: "", setAsideDraft };
+        return {
+          ...previous,
+          exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges],
+          draft: "",
+          suggestion: undefined,
+        };
       });
     },
     [send],

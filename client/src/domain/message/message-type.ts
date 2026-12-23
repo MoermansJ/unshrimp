@@ -21,5 +21,10 @@ export enum MessageType {
   CommandInBackground = "command_in_background",
   RunCommand = "run_command",
   MoveToBackground = "move_to_background",
+  Settings = "settings",
+  FileChanged = "file_changed",
+  ChooseMode = "choose_mode",
+  ChooseModel = "choose_model",
+  ChooseEffort = "choose_effort",
   Error = "error",
 }

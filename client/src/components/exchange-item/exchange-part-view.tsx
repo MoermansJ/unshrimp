@@ -28,6 +28,15 @@ export function ExchangePartView({ part }: ExchangePartViewProps) {
           ))}
         </div>
       );
+    case ExchangePartKind.FileChange:
+      return (
+        <div className="settled-action">
+          <div>
+            <span className="settled-label">● {actionLabel(part.action)}</span>
+          </div>
+          <ActionDetails action={part.action} />
+        </div>
+      );
     case ExchangePartKind.Command:
       return <CommandBlock part={part} />;
     case ExchangePartKind.Approval:

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { HookInput, Options } from "@anthropic-ai/claude-agent-sdk";
-import { FakeClaude } from "./fake-claude.ts";
+import { join } from "node:path";
+import { FakeClaude, PROJECT_FOLDER } from "./fake-claude.ts";
+import { ApprovalMode } from "../../../domain/settings/approval-mode.ts";
+import { EffortLevel } from "../../../domain/settings/effort-level.ts";
 import { CommandOutcomeKind } from "../../../domain/command/command-outcome-kind.ts";
 import { ApprovalActionKind } from "../../../domain/approval/approval-action-kind.ts";
 import { AgentEventKind } from "../../../usecase/port/outbound/agent-event/agent-event-kind.ts";
@@ -318,4 +321,96 @@ test("does not start Claude again for a command that ends while the page closes 
   claude.session.close();
   claude.session.share({ command: "ping", output: "", outcome: { kind: CommandOutcomeKind.Stopped } });
   assert.equal(claude.options.length, 0);
+});
+
+const notes = join(PROJECT_FOLDER, "notes.txt");
+const redToBlue = { file_path: notes, old_string: "red", new_string: "blue" };
+const changeOfNotes = { kind: ApprovalActionKind.FileEdit, path: notes, before: "red", after: "blue", everyOccurrence: false };
+
+function toolResult(id: string, isError = false) {
+  const content = [{ type: "tool_result", tool_use_id: id, content: "", is_error: isError }];
+  return { type: "user", message: { role: "user", content } };
+}
+
+test("Accept edits changes files without a card and shows the change, but asks for the rest (BR-015, TS-039)", async () => {
+  const asked: unknown[] = [];
+  const { claude, options } = working(async (action) => (asked.push(action.kind), true));
+  await claude.session.setMode(ApprovalMode.AcceptEdits);
+  assert.deepEqual(claude.calls, ["mode acceptEdits"]);
+  assert.deepEqual(await beforeToolUse(options, "Edit", redToBlue), { goesOn: undefined, decision: undefined });
+  assert.deepEqual(claude.events, []);
+  await claude.emit(toolResult("t1"));
+  assert.deepEqual(claude.events, [{ kind: AgentEventKind.FileChanged, action: changeOfNotes }]);
+  assert.deepEqual(asked, []);
+
+  await beforeToolUse(options, "Bash", { command: "echo hi > hi.txt" });
+  await beforeToolUse(options, "Edit", { ...redToBlue, file_path: join(PROJECT_FOLDER, ".git", "config") });
+  await beforeToolUse(options, "Write", { file_path: join(PROJECT_FOLDER, "..", "other.txt"), content: "" });
+  assert.deepEqual(asked, [ApprovalActionKind.Command, ApprovalActionKind.FileEdit, ApprovalActionKind.FileWrite]);
+});
+
+test("a change that failed, or that got a card after all, is not shown as changed", async () => {
+  const { claude, options } = working(async () => true);
+  await claude.session.setMode(ApprovalMode.AcceptEdits);
+  await beforeToolUse(options, "Edit", redToBlue);
+  await claude.emit(toolResult("t1", true));
+  await beforeToolUse(options, "Edit", redToBlue);
+  await options.canUseTool!("Edit", redToBlue, { signal: open, toolUseID: "t1", requestId: "q1" });
+  await claude.emit(toolResult("t1"));
+  assert.deepEqual(claude.events, []);
+});
+
+test("Plan changes no file, and Claude cannot leave it (BR-014, TS-040)", async () => {
+  const { claude, options } = working(async () => assert.fail("must not ask"));
+  await claude.session.setMode(ApprovalMode.Plan);
+  const { goesOn, decision } = await beforeToolUse(options, "Edit", redToBlue);
+  assert.equal(decision?.permissionDecision, "deny");
+  assert.equal(goesOn, undefined);
+  assert.ok(options.disallowedTools?.includes("ExitPlanMode") && options.disallowedTools.includes("EnterPlanMode"));
+});
+
+test("switching the mode does not answer a waiting request (BR-016, TS-041)", async () => {
+  let answer: (approved: boolean) => void = () => {};
+  const { claude, options } = working(() => new Promise((resolve) => (answer = resolve)));
+  let settled = false;
+  const held = beforeToolUse(options, "Edit", redToBlue).finally(() => (settled = true));
+  await claude.session.setMode(ApprovalMode.AcceptEdits);
+  await nextTurn();
+  assert.equal(settled, false);
+  answer(true);
+  assert.equal((await held).decision?.permissionDecision, "ask");
+  assert.equal((await beforeToolUse(options, "Edit", redToBlue, { tool_use_id: "t2" })).decision, undefined);
+});
+
+test("a mode that could not be set does not count (TS-042)", async () => {
+  const { claude, options } = working(async () => false);
+  claude.failingChange = "mode";
+  await assert.rejects(claude.session.setMode(ApprovalMode.AcceptEdits));
+  assert.equal((await beforeToolUse(options, "Edit", redToBlue)).decision?.permissionDecision, "deny");
+});
+
+test("reports the models that can be chosen and what is really in use (BR-020, BR-021)", async () => {
+  const claude = new FakeClaude();
+  const levels = [EffortLevel.Low, EffortLevel.Medium, EffortLevel.High];
+  const opus = { id: "opus", name: "Opus", description: "Strong", effortLevels: levels };
+  const small = { id: "small", name: "Small", description: "Fast", effortLevels: [] };
+  assert.deepEqual(await claude.session.readSettings(), { models: [opus, small], model: opus, effort: EffortLevel.High });
+  Object.assign(claude.applied, { model: "small", effort: null });
+  assert.deepEqual(await claude.session.readSettings(), { models: [opus, small], model: small });
+  claude.applied.model = "unlisted";
+  assert.equal((await claude.session.readSettings()).model.name, "unlisted");
+});
+
+test("a Claude that had to be restarted gets the same choices before the next prompt (BR-021)", async () => {
+  const claude = new FakeClaude();
+  await claude.session.setModel("opus");
+  await claude.session.setEffort(EffortLevel.Low);
+  await claude.session.setMode(ApprovalMode.Plan);
+  await claude.end(new Error("It broke"));
+  claude.calls.length = 0;
+  claude.session.send("p1", "hi");
+  assert.deepEqual(claude.prompts, []);
+  await claude.settle();
+  assert.deepEqual(claude.calls, ["mode plan", "model opus", "effort low"]);
+  assert.deepEqual(claude.prompts.map(({ uuid }) => uuid), ["p1"]);
 });

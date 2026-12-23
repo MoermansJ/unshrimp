@@ -2,11 +2,14 @@ import type { ApprovalAction } from "../../domain/approval/approval-action.ts";
 import { MessageType } from "../../domain/message/message-type.ts";
 import type { ServerMessage } from "../../domain/message/server-message.ts";
 import type { Question } from "../../domain/question/question.ts";
+import type { ApprovalMode } from "../../domain/settings/approval-mode.ts";
+import type { EffortLevel } from "../../domain/settings/effort-level.ts";
 import type { ConversationPort } from "../port/inbound/conversation-port/conversation-port.ts";
 import { AgentEventKind } from "../port/outbound/agent-event/agent-event-kind.ts";
 import type { AgentEvent } from "../port/outbound/agent-event/agent-event.ts";
 import type { AgentPort } from "../port/outbound/agent-port/agent-port.ts";
 import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts";
+import type { ChoiceStorePort } from "../port/outbound/choice-store-port/choice-store-port.ts";
 import type { PagePort } from "../port/outbound/page-port/page-port.ts";
 import type { ShellPort } from "../port/outbound/shell-port/shell-port.ts";
 import type { ShellSession } from "../port/outbound/shell-port/shell-session.ts";
@@ -14,6 +17,7 @@ import type { ActiveReply } from "./active-reply.ts";
 import { InputKind } from "./input-kind.ts";
 import type { PendingInput } from "./pending-input.ts";
 import { ReplyEnding } from "./reply-ending.ts";
+import { SettingsControl } from "./settings-control.ts";
 import { TypedCommands } from "./typed-commands.ts";
 import { WaitingRequests } from "./waiting-requests.ts";
 
@@ -27,15 +31,18 @@ export class ConversationService implements ConversationPort {
   private readonly session: AgentSession;
   private readonly shell: ShellSession;
   private readonly commands: TypedCommands;
+  private readonly settings: SettingsControl;
   private readonly pending: PendingInput[] = [];
   private readonly queuedPrompts: string[] = [];
   private active: ActiveReply | undefined;
   private canSuggestFor: string | undefined;
+  private isReady = false;
   private isClosed = false;
 
   constructor(
     agent: AgentPort,
     shell: ShellPort,
+    choices: ChoiceStorePort,
     private readonly page: PagePort,
   ) {
     this.session = agent.open({
@@ -50,6 +57,13 @@ export class ConversationService implements ConversationPort {
       (command) => this.session.share(command),
       () => this.startPending(),
     );
+    this.settings = new SettingsControl(this.session, choices, (settings, problem) =>
+      this.send({ type: MessageType.Settings, settings, ...(problem && { problem }) }),
+    );
+    void this.settings.applyRemembered().then(() => {
+      this.isReady = true;
+      this.startPending();
+    });
   }
 
   handlePrompt(exchangeId: string, text: string): void {
@@ -113,6 +127,18 @@ export class ConversationService implements ConversationPort {
     }
   }
 
+  chooseMode(mode: ApprovalMode): Promise<void> {
+    return this.settings.chooseMode(mode);
+  }
+
+  chooseModel(model: string | undefined): Promise<void> {
+    return this.settings.chooseModel(model);
+  }
+
+  chooseEffort(effort: EffortLevel | undefined): Promise<void> {
+    return this.settings.chooseEffort(effort);
+  }
+
   close(): void {
     this.isClosed = true;
     this.pending.length = 0;
@@ -147,6 +173,9 @@ export class ConversationService implements ConversationPort {
           this.send({ type: MessageType.ToolDenied, exchangeId, message: event.message });
         }
         break;
+      case AgentEventKind.FileChanged:
+        this.send({ type: MessageType.FileChanged, exchangeId, action: event.action });
+        break;
       case AgentEventKind.CommandStarted:
         this.send({ type: MessageType.CommandStarted, exchangeId, commandId: event.commandId, command: event.command });
         break;
@@ -178,7 +207,7 @@ export class ConversationService implements ConversationPort {
   }
 
   private canStart({ kind }: PendingInput): boolean {
-    return !this.commands.isBusy && (kind === InputKind.Prompt || this.active === undefined);
+    return !this.commands.isBusy && (kind === InputKind.Prompt ? this.isReady : this.active === undefined);
   }
 
   private passToClaude({ exchangeId, text }: PendingInput): void {

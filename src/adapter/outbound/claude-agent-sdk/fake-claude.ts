@@ -1,4 +1,5 @@
-import type { Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { resolve } from "node:path";
+import type { ModelInfo, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent } from "../../../usecase/port/outbound/agent-event/agent-event.ts";
 import type { AskUser } from "../../../usecase/port/outbound/agent-port/ask-user.ts";
 import type { RequestApproval } from "../../../usecase/port/outbound/agent-port/request-approval.ts";
@@ -6,20 +7,35 @@ import type { ClaudeQuery } from "./claude-query.ts";
 import { ClaudeSession } from "./claude-session.ts";
 import { OutputStore } from "./shared-command/output-store.ts";
 
+export const PROJECT_FOLDER = resolve("/demo");
+
 export class FakeClaude {
   readonly options: Options[] = [];
   readonly prompts: SDKUserMessage[] = [];
   readonly events: AgentEvent[] = [];
   readonly calls: string[] = [];
   readonly session: ClaudeSession;
+  readonly applied = { model: "claude-opus", effort: "high" as string | null };
   stillQueued: string[] = [];
+  failingChange: string | undefined;
   refusedCancels = 0;
+  readonly models: ModelInfo[] = [
+    { value: "default", resolvedModel: "claude-opus", displayName: "Default", description: "" },
+    {
+      value: "opus",
+      resolvedModel: "claude-opus",
+      displayName: "Opus",
+      description: "Strong",
+      supportedEffortLevels: ["low", "medium", "high"],
+    },
+    { value: "small", displayName: "Small", description: "Fast" },
+  ];
   private readonly messages: (SDKMessage | Error | undefined)[] = [];
   private wake: () => void = () => {};
 
   constructor(requestApproval: RequestApproval = async () => true, askUser: AskUser = async () => undefined) {
     const listener = { onEvent: (event: AgentEvent) => void this.events.push(event), requestApproval, askUser };
-    this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), listener, new OutputStore("outputs"));
+    this.session = new ClaudeSession(({ prompt, options }) => this.run(prompt, options), listener, new OutputStore("outputs"), PROJECT_FOLDER);
   }
 
   async emit(...messages: Record<string, unknown>[]): Promise<void> {
@@ -44,7 +60,22 @@ export class FakeClaude {
     void this.collect(prompts);
     const interrupt = async () => (this.calls.push("interrupt"), { still_queued: this.stillQueued });
     const cancelAsyncMessage = async (id: string) => (this.calls.push(`cancel ${id}`), this.refusedCancels-- <= 0);
-    return { [Symbol.asyncIterator]: () => this.stream(), interrupt, cancelAsyncMessage } as ClaudeQuery;
+    const change = async (name: string, value: unknown) => {
+      if (this.failingChange === name) {
+        throw new Error(`${name} failed`);
+      }
+      this.calls.push(`${name} ${String(value)}`);
+    };
+    return {
+      [Symbol.asyncIterator]: () => this.stream(),
+      interrupt: interrupt as ClaudeQuery["interrupt"],
+      cancelAsyncMessage,
+      setPermissionMode: (mode) => change("mode", mode),
+      setModel: (model) => change("model", model),
+      applyFlagSettings: ({ effortLevel }) => change("effort", effortLevel),
+      supportedModels: async () => this.models,
+      getSettings: async () => ({ applied: this.applied }),
+    };
   }
 
   private async collect(prompts: AsyncIterable<SDKUserMessage>): Promise<void> {

@@ -1,5 +1,7 @@
 import { ProtocolError } from "../../../domain/error/protocol-error.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
+import { ApprovalMode } from "../../../domain/settings/approval-mode.ts";
+import { EffortLevel } from "../../../domain/settings/effort-level.ts";
 import type { ClientMessage } from "../../../domain/message/client-message.ts";
 
 function asRecord(data: unknown): Record<string, unknown> {
@@ -21,6 +23,14 @@ function requireBoolean(record: Record<string, unknown>, field: string): boolean
   const value = record[field];
   if (typeof value !== "boolean") {
     throw new ProtocolError(`${field} must be true or false`);
+  }
+  return value;
+}
+
+function requireOneOf<Value>(record: Record<string, unknown>, field: string, values: Value[]): Value {
+  const value = values.find((each) => each === record[field]);
+  if (value === undefined) {
+    throw new ProtocolError(`${field} must be one of: ${values.join(", ")}`);
   }
   return value;
 }
@@ -68,6 +78,15 @@ export function parseClientMessage(raw: string): ClientMessage {
         type: MessageType.QuestionAnswer,
         requestId: requireString(record, "requestId"),
         ...(record.answers === undefined ? {} : { answers: requireStrings(record, "answers") }),
+      };
+    case MessageType.ChooseMode:
+      return { type: MessageType.ChooseMode, mode: requireOneOf(record, "mode", Object.values(ApprovalMode)) };
+    case MessageType.ChooseModel:
+      return { type: MessageType.ChooseModel, ...(record.model === undefined ? {} : { model: requireString(record, "model") }) };
+    case MessageType.ChooseEffort:
+      return {
+        type: MessageType.ChooseEffort,
+        ...(record.effort === undefined ? {} : { effort: requireOneOf(record, "effort", Object.values(EffortLevel)) }),
       };
     case MessageType.Stop:
       return { type: MessageType.Stop, exchangeId: requireString(record, "exchangeId") };

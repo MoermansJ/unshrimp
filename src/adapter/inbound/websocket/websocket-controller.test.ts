@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { handleConnection } from "./websocket-controller.ts";
+import { ApprovalMode } from "../../../domain/settings/approval-mode.ts";
+import { EffortLevel } from "../../../domain/settings/effort-level.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
 import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
@@ -19,6 +21,9 @@ function connect() {
       answerQuestion: (...args) => void calls.push(["question", ...args]),
       runCommand: (...args) => void calls.push(["command", ...args]),
       moveToBackground: (...args) => void calls.push(["background", ...args]),
+      chooseMode: async (...args) => void calls.push(["mode", ...args]),
+      chooseModel: async (...args) => void calls.push(["model", ...args]),
+      chooseEffort: async (...args) => void calls.push(["effort", ...args]),
       takeBack: async (...args) => void calls.push(["take back", ...args]),
       stop: (...args) => void calls.push(["stop", ...args]),
       answerApproval: (...args) => void calls.push(["answer", ...args]),
@@ -86,4 +91,17 @@ test("passes a typed command on to the shell, never to Claude (BR-006)", () => {
   socket.emit("message", JSON.stringify({ type: MessageType.RunCommand, exchangeId: "e1", command: "npm run dev" }));
   socket.emit("message", JSON.stringify({ type: MessageType.MoveToBackground, exchangeId: "e1" }));
   assert.deepEqual(calls, [["command", "e1", "npm run dev"], ["background", "e1"]]);
+});
+
+test("passes a chosen mode, model and effort on to the conversation", () => {
+  const { socket, calls } = connect();
+  for (const choice of [
+    { type: MessageType.ChooseMode, mode: ApprovalMode.Plan },
+    { type: MessageType.ChooseModel, model: "opus" },
+    { type: MessageType.ChooseModel },
+    { type: MessageType.ChooseEffort, effort: EffortLevel.High },
+  ]) {
+    socket.emit("message", JSON.stringify(choice));
+  }
+  assert.deepEqual(calls, [["mode", "plan"], ["model", "opus"], ["model", undefined], ["effort", "high"]]);
 });

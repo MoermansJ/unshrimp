@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { ApprovalActionKind } from "../../../domain/approval/approval-action-kind.ts";
+import type { AgentSettings } from "../../../domain/settings/agent-settings.ts";
+import type { ApprovalMode } from "../../../domain/settings/approval-mode.ts";
+import type { EffortLevel } from "../../../domain/settings/effort-level.ts";
 import type { SharedCommand } from "../../../domain/command/shared-command.ts";
 import { AgentEventKind } from "../../../usecase/port/outbound/agent-event/agent-event-kind.ts";
 import type { AgentListener } from "../../../usecase/port/outbound/agent-port/agent-listener.ts";
 import type { AgentSession } from "../../../usecase/port/outbound/agent-port/agent-session.ts";
 import { ApprovalGate } from "./approval-gate.ts";
+import { ClaudeChoices } from "./claude-choices.ts";
 import type { RunQuery } from "./claude-query.ts";
 import { ClaudeCommands } from "./command/claude-commands.ts";
 import { readCommandResult } from "./command/command-result.ts";
@@ -27,6 +31,9 @@ import { SdkToolName } from "./sdk-message/sdk-tool-name.ts";
 const UNSUPPORTED_TOOLS = [SdkToolName.EnterPlanMode, SdkToolName.ExitPlanMode];
 const TAKE_BACK_ATTEMPTS = 5;
 const TAKE_BACK_RETRY_MS = 60;
+const PLAN_INSTRUCTIONS =
+  "Look at what is needed with read-only actions only. Then reply with your proposal as normal text. " +
+  "Do not write a plan file. You cannot leave plan mode: only the user can switch the mode.";
 const STOPPED_EARLY = "Claude stopped before finishing its reply.";
 
 export class ClaudeSession implements AgentSession {
@@ -35,6 +42,7 @@ export class ClaudeSession implements AgentSession {
   private readonly unfinishedPrompts = new Map<string, string>();
   private readonly unsavedNotes = new Map<string, string>();
   private readonly startedPrompts = new Set<string>();
+  private readonly choices = new ClaudeChoices();
   private claude: RunningClaude | undefined;
   private sessionId: string | undefined;
   private hasText = false;
@@ -45,9 +53,12 @@ export class ClaudeSession implements AgentSession {
     private readonly runQuery: RunQuery,
     private readonly listener: AgentListener,
     private readonly outputs: OutputStore,
+    private readonly projectFolder: string,
   ) {
     this.commands = new ClaudeCommands((event) => listener.onEvent(event));
     this.gate = new ApprovalGate(
+      projectFolder,
+      this.choices,
       listener.requestApproval,
       listener.askUser,
       () => void this.claude?.query.interrupt(),
@@ -60,25 +71,20 @@ export class ClaudeSession implements AgentSession {
   }
 
   send(promptId: string, text: string): void {
+    const { inbox } = this.running();
     this.unfinishedPrompts.set(promptId, text);
-    if (this.claude === undefined) {
-      this.start();
-    } else {
-      this.claude.inbox.push(promptId, text);
-    }
+    inbox.push(promptId, text);
   }
 
   share(command: SharedCommand): void {
     if (this.isClosed) {
       return;
     }
+    const { inbox } = this.running();
     for (const text of describeCommand(command, (output) => this.outputs.save(output))) {
       const noteId = randomUUID();
       this.unsavedNotes.set(noteId, text);
-      this.claude?.inbox.note(noteId, text);
-    }
-    if (this.claude === undefined) {
-      this.start();
+      inbox.note(noteId, text);
     }
   }
 
@@ -114,14 +120,36 @@ export class ClaudeSession implements AgentSession {
     return this.unfinishedPrompts.has(promptId) && !this.startedPrompts.has(promptId);
   }
 
-  private start(): void {
+  setMode(mode: ApprovalMode): Promise<void> {
+    return this.choices.setMode(this.running().query, mode);
+  }
+
+  setModel(model: string | undefined): Promise<void> {
+    return this.choices.setModel(this.running().query, model);
+  }
+
+  setEffort(effort: EffortLevel | undefined): Promise<void> {
+    return this.choices.setEffort(this.running().query, effort);
+  }
+
+  readSettings(): Promise<AgentSettings> {
+    return this.choices.read(this.running().query);
+  }
+
+  private running(): RunningClaude {
+    this.claude ??= this.start();
+    return this.claude;
+  }
+
+  private start(): RunningClaude {
     const abortController = new AbortController();
-    const inbox = new PromptInbox();
+    const inbox = new PromptInbox(!this.choices.isEmpty);
     const query = this.runQuery({
       prompt: inbox,
       options: {
         abortController,
         additionalDirectories: [this.outputs.folder],
+        cwd: this.projectFolder,
         canUseTool: this.gate.canUseTool,
         disallowedTools: UNSUPPORTED_TOOLS,
         env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" },
@@ -130,6 +158,7 @@ export class ClaudeSession implements AgentSession {
         includePartialMessages: true,
         promptSuggestions: true,
         permissionMode: SdkPermissionMode.Default,
+        planModeInstructions: PLAN_INSTRUCTIONS,
         spawnClaudeCodeProcess: (options) => spawnClaude(options, abortController.signal),
         ...(this.sessionId ? { resume: this.sessionId } : {}),
       },
@@ -138,14 +167,21 @@ export class ClaudeSession implements AgentSession {
       inbox.close();
       abortController.abort();
     };
-    this.claude = { query, inbox, end };
     for (const [noteId, text] of this.unsavedNotes) {
       inbox.note(noteId, text);
     }
     for (const [promptId, text] of this.unfinishedPrompts) {
       inbox.push(promptId, text);
     }
-    void this.read(this.claude);
+    if (!this.choices.isEmpty) {
+      void this.choices
+        .applyAgain(query)
+        .catch(() => undefined)
+        .then(() => inbox.open());
+    }
+    const claude = { query, inbox, end };
+    void this.read(claude);
+    return claude;
   }
 
   private async read(claude: RunningClaude): Promise<void> {
@@ -174,8 +210,8 @@ export class ClaudeSession implements AgentSession {
     this.finishPrompts();
     this.commands.endAll();
     this.listener.onEvent({ kind: AgentEventKind.TurnEnded, failure });
-    if (this.unfinishedPrompts.size > 0 && this.claude === undefined) {
-      this.start();
+    if (this.unfinishedPrompts.size > 0) {
+      this.running();
     }
   }
 
@@ -198,7 +234,7 @@ export class ClaudeSession implements AgentSession {
           this.startedPrompts.add(message.uuid);
           this.listener.onEvent({ kind: AgentEventKind.PromptStarted, promptId: message.uuid });
         }
-        this.endCommands(message);
+        this.endActions(message);
         break;
       case SdkMessageType.StreamEvent: {
         const text = message.parent_tool_use_id ? "" : textOf(message.event, this.hasText);
@@ -225,9 +261,16 @@ export class ClaudeSession implements AgentSession {
     }
   }
 
-  private endCommands({ message, tool_use_result: output }: Pick<SDKUserMessage, "message" | "tool_use_result">): void {
+  private endActions({ message, tool_use_result: output }: Pick<SDKUserMessage, "message" | "tool_use_result">): void {
     for (const block of typeof message.content === "string" ? [] : message.content) {
-      if (block.type === SdkContentBlockType.ToolResult && this.commands.isRunning(block.tool_use_id)) {
+      if (block.type !== SdkContentBlockType.ToolResult) {
+        continue;
+      }
+      const changed = this.gate.takeUnaskedChange(block.tool_use_id);
+      if (changed !== undefined && !block.is_error) {
+        this.listener.onEvent({ kind: AgentEventKind.FileChanged, action: changed });
+      }
+      if (this.commands.isRunning(block.tool_use_id)) {
         this.commands.end(block.tool_use_id, readCommandResult(output, block.content, block.is_error ?? false));
       }
     }

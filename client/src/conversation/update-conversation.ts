@@ -9,6 +9,8 @@ export function updateConversation(conversation: Conversation, message: ServerMe
   switch (message.type) {
     case MessageType.InputTakenBack:
       return returnToInput(conversation, conversation.exchanges.find(({ id }) => id === message.exchangeId));
+    case MessageType.Settings:
+      return { ...conversation, settings: message.settings, problem: message.problem };
     case MessageType.Suggestion:
       return { ...conversation, suggestion: { exchangeId: message.exchangeId, text: message.text } };
     default:

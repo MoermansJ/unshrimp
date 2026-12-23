@@ -13,6 +13,8 @@ import type { QuestionRequestMessage } from "./question-request-message.ts";
 import type { QuestionResolvedMessage } from "./question-resolved-message.ts";
 import type { SuggestionMessage } from "./suggestion-message.ts";
 import type { CommandInBackgroundMessage } from "./command-in-background-message.ts";
+import type { SettingsMessage } from "./settings-message.ts";
+import type { FileChangedMessage } from "./file-changed-message.ts";
 import type { ErrorMessage } from "./error-message.ts";
 
 export type ServerMessage =
@@ -31,4 +33,6 @@ export type ServerMessage =
   | QuestionResolvedMessage
   | SuggestionMessage
   | CommandInBackgroundMessage
+  | SettingsMessage
+  | FileChangedMessage
   | ErrorMessage;

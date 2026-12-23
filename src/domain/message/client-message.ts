@@ -5,6 +5,9 @@ import type { TakeBackMessage } from "./take-back-message.ts";
 import type { QuestionAnswerMessage } from "./question-answer-message.ts";
 import type { RunCommandMessage } from "./run-command-message.ts";
 import type { MoveToBackgroundMessage } from "./move-to-background-message.ts";
+import type { ChooseModeMessage } from "./choose-mode-message.ts";
+import type { ChooseModelMessage } from "./choose-model-message.ts";
+import type { ChooseEffortMessage } from "./choose-effort-message.ts";
 
 export type ClientMessage =
   | ApprovalAnswerMessage
@@ -13,4 +16,7 @@ export type ClientMessage =
   | TakeBackMessage
   | QuestionAnswerMessage
   | RunCommandMessage
-  | MoveToBackgroundMessage;
+  | MoveToBackgroundMessage
+  | ChooseModeMessage
+  | ChooseModelMessage
+  | ChooseEffortMessage;

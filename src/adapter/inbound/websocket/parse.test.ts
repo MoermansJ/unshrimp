@@ -126,3 +126,15 @@ test("parses a typed command and its move to the background", () => {
   assert.deepEqual(parseClientMessage(JSON.stringify(move)), move);
   assert.throws(() => parseClientMessage(JSON.stringify({ ...command, command: "" })), ProtocolError);
 });
+
+test("accepts only modes and effort levels that exist (BR-020)", () => {
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: MessageType.ChooseEffort })), { type: MessageType.ChooseEffort });
+  for (const choice of [
+    { type: MessageType.ChooseMode, mode: "bypassPermissions" },
+    { type: MessageType.ChooseMode },
+    { type: MessageType.ChooseEffort, effort: "huge" },
+    { type: MessageType.ChooseModel, model: "" },
+  ]) {
+    assert.throws(() => parseClientMessage(JSON.stringify(choice)), ProtocolError, JSON.stringify(choice));
+  }
+});

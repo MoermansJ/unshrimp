@@ -42,6 +42,15 @@ function handleRawMessage(page: PagePort, conversation: ConversationPort, raw: s
     case MessageType.QuestionAnswer:
       conversation.answerQuestion(clientMessage.requestId, clientMessage.answers);
       break;
+    case MessageType.ChooseMode:
+      void conversation.chooseMode(clientMessage.mode);
+      break;
+    case MessageType.ChooseModel:
+      void conversation.chooseModel(clientMessage.model);
+      break;
+    case MessageType.ChooseEffort:
+      void conversation.chooseEffort(clientMessage.effort);
+      break;
     case MessageType.Stop:
       conversation.stop(clientMessage.exchangeId);
       break;

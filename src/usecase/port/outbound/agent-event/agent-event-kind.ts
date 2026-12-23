@@ -4,6 +4,7 @@ export enum AgentEventKind {
   CommandStarted = "command-started",
   CommandOutput = "command-output",
   CommandEnded = "command-ended",
+  FileChanged = "file-changed",
   ToolDenied = "tool-denied",
   TurnEnded = "turn-ended",
   Suggestion = "suggestion",

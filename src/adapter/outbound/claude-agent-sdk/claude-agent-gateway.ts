@@ -10,6 +10,7 @@ export class ClaudeAgentGateway implements AgentPort {
   private readonly outputs: OutputStore;
 
   constructor(
+    private readonly projectFolder: string,
     outputsFolder: string,
     private readonly runQuery: RunQuery = query,
   ) {
@@ -18,6 +19,6 @@ export class ClaudeAgentGateway implements AgentPort {
   }
 
   open(listener: AgentListener): AgentSession {
-    return new ClaudeSession(this.runQuery, listener, this.outputs);
+    return new ClaudeSession(this.runQuery, listener, this.outputs, this.projectFolder);
   }
 }

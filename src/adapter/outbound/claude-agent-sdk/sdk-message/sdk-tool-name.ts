@@ -7,6 +7,7 @@ export enum SdkToolName {
   ExitPlanMode = "ExitPlanMode",
   Glob = "Glob",
   Grep = "Grep",
+  NotebookEdit = "NotebookEdit",
   PowerShell = "PowerShell",
   Read = "Read",
   TaskCreate = "TaskCreate",
