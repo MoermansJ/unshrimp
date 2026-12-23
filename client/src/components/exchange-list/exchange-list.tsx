@@ -7,7 +7,7 @@ import type { ExchangeListProps } from "./exchange-list-props.ts";
 
 const SCROLLED_AWAY_PX = 80;
 
-export function ExchangeList({ exchanges, waiting, onAnswer }: ExchangeListProps) {
+export function ExchangeList({ exchanges, waiting, onTakeBack, onAnswer }: ExchangeListProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const snappingRef = useRef<MessageSnapping>(null);
   const [scrolledAway, setScrolledAway] = useState(false);
@@ -35,7 +35,7 @@ export function ExchangeList({ exchanges, waiting, onAnswer }: ExchangeListProps
           <ApprovalCard key={request.requestId} request={request} hasShortcuts={index === 0} onAnswer={onAnswer} />
         ))}
         {exchanges.map((exchange) => (
-          <ExchangeItem key={exchange.id} exchange={exchange} />
+          <ExchangeItem key={exchange.id} exchange={exchange} onTakeBack={onTakeBack} />
         ))}
       </div>
       {scrolledAway && !isFollowing && (

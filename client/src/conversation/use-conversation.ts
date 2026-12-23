@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ClientMessage } from "../domain/message/client-message.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
-import { applyServerMessage } from "./apply-server-message.ts";
+import type { Conversation } from "./conversation.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
 import type { Exchange } from "./exchange.ts";
 import { failExchange } from "./fail-exchange.ts";
+import { isUnfinished } from "./is-unfinished.ts";
+import { updateConversation } from "./update-conversation.ts";
 import type { UseConversationResult } from "./use-conversation-result.ts";
 
 const CONNECTION_LOST = "The connection to the server was lost. Reload the page to continue.";
 
 export function useConversation(): UseConversationResult {
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [conversation, setConversation] = useState<Conversation>({ exchanges: [], draft: "" });
   const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -19,10 +22,10 @@ export function useConversation(): UseConversationResult {
 
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(event.data as string) as ServerMessage;
-      setExchanges((previous) => applyServerMessage(previous, message, Date.now()));
+      setConversation((previous) => updateConversation(previous, message, Date.now()));
     });
     socket.addEventListener("close", () => {
-      setExchanges((previous) => previous.map(failIfWorking));
+      setConversation((previous) => ({ ...previous, exchanges: previous.exchanges.map(failIfUnfinished) }));
     });
 
     return () => {
@@ -30,32 +33,42 @@ export function useConversation(): UseConversationResult {
     };
   }, []);
 
-  function sendPrompt(text: string): void {
-    const exchange: Exchange = {
-      id: crypto.randomUUID(),
-      prompt: text,
-      parts: [],
-      status: ExchangeStatus.Working,
-      startedAt: Date.now(),
-    };
+  const send = useCallback((message: ClientMessage): boolean => {
     const socket = socketRef.current;
-    const connected = socket?.readyState === WebSocket.OPEN;
-    setExchanges((previous) => [connected ? exchange : failIfWorking(exchange), ...previous]);
-    if (connected) {
-      socket.send(JSON.stringify({ type: MessageType.Prompt, exchangeId: exchange.id, text }));
+    if (socket?.readyState !== WebSocket.OPEN) {
+      return false;
     }
-  }
+    socket.send(JSON.stringify(message));
+    return true;
+  }, []);
 
-  function answerApproval(requestId: string, approved: boolean): void {
-    const socket = socketRef.current;
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: MessageType.ApprovalAnswer, requestId, approved }));
-    }
-  }
+  const setDraft = useCallback((draft: string) => setConversation((previous) => ({ ...previous, draft })), []);
 
-  return { exchanges, sendPrompt, answerApproval };
+  const sendPrompt = useCallback(
+    (text: string) => {
+      const id = crypto.randomUUID();
+      const isSent = send({ type: MessageType.Prompt, exchangeId: id, text });
+      setConversation(({ exchanges }) => {
+        const status = exchanges.some(isUnfinished) ? ExchangeStatus.Queued : ExchangeStatus.Working;
+        const exchange: Exchange = { id, prompt: text, parts: [], status, startedAt: Date.now() };
+        return { exchanges: [isSent ? exchange : failIfUnfinished(exchange), ...exchanges], draft: "" };
+      });
+    },
+    [send],
+  );
+
+  const takeBack = useCallback((exchangeId: string) => void send({ type: MessageType.TakeBack, exchangeId }), [send]);
+
+  const stop = useCallback((exchangeId: string) => void send({ type: MessageType.Stop, exchangeId }), [send]);
+
+  const answerApproval = useCallback(
+    (requestId: string, approved: boolean) => void send({ type: MessageType.ApprovalAnswer, requestId, approved }),
+    [send],
+  );
+
+  return { ...conversation, setDraft, sendPrompt, takeBack, stop, answerApproval };
 }
 
-function failIfWorking(exchange: Exchange): Exchange {
-  return exchange.status === ExchangeStatus.Working ? failExchange(exchange, CONNECTION_LOST, Date.now()) : exchange;
+function failIfUnfinished(exchange: Exchange): Exchange {
+  return isUnfinished(exchange) ? failExchange(exchange, CONNECTION_LOST, Date.now()) : exchange;
 }

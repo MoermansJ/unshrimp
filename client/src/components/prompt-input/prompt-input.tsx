@@ -1,20 +1,24 @@
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { PromptInputProps } from "./prompt-input-props.ts";
 
-export function PromptInput({ onSubmit }: PromptInputProps) {
-  const [value, setValue] = useState("");
-
+export function PromptInput({ value, inputRef, controls, onChange, onSubmit, onTakeBack }: PromptInputProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === "ArrowUp" && value === "") {
+      event.preventDefault();
+      onTakeBack();
+      return;
+    }
+    if (event.key !== "Enter" || event.shiftKey || event.ctrlKey) {
       return;
     }
     event.preventDefault();
     const text = value.trim();
-    if (text.length === 0) {
-      return;
+    if (text.length > 0) {
+      onSubmit(text);
     }
-    onSubmit(text);
-    setValue("");
   }
 
   return (
@@ -24,16 +28,20 @@ export function PromptInput({ onSubmit }: PromptInputProps) {
           ›
         </span>
         <textarea
+          ref={inputRef}
           aria-label="Message"
           className="message-input"
           rows={1}
           autoFocus
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
         />
       </div>
-      <div className="message-hint">enter send · shift+enter newline</div>
+      <div className="message-footer">
+        <div className="message-controls">{controls}</div>
+        <div className="message-hint">enter send · shift+enter newline</div>
+      </div>
     </div>
   );
 }

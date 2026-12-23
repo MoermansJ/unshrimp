@@ -8,8 +8,10 @@ import { SessionStatus } from "./session-status.ts";
 import type { SessionSummary } from "./session-summary.ts";
 
 const SESSION_STATUS_BY_EXCHANGE_STATUS: Record<ExchangeStatus, SessionStatus> = {
+  [ExchangeStatus.Queued]: SessionStatus.Working,
   [ExchangeStatus.Working]: SessionStatus.Working,
   [ExchangeStatus.Complete]: SessionStatus.Done,
+  [ExchangeStatus.Stopped]: SessionStatus.Done,
   [ExchangeStatus.Failed]: SessionStatus.Error,
 };
 
@@ -36,5 +38,8 @@ export function summarizeSession(exchanges: Exchange[]): SessionSummary {
 
 function lastLineOf(exchange: Exchange): string | undefined {
   const last = exchange.parts.findLast((part) => part.kind !== ExchangePartKind.Approval);
+  if (last?.kind === ExchangePartKind.Command) {
+    return `$ ${last.command}`;
+  }
   return last?.text.trimEnd().split("\n").at(-1);
 }

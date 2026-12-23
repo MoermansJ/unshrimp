@@ -207,3 +207,47 @@ test("the focus does not change which card the shortcuts answer (BR-032, TS-062)
   fireEvent.keyDown(screen.getByRole("log"), { key: "Enter", ctrlKey: true });
   expect(answers()).toEqual([{ type: MessageType.ApprovalAnswer, requestId: "r1", approved: true }]);
 });
+
+test("queued input waits visibly and can be taken back into the input (BR-018, TS-032, TS-034)", () => {
+  const first = send("Summarize ten files");
+  const second = send("Write the summary in Dutch");
+  const [queued] = screen.getAllByRole("article");
+  expect(queued!.textContent).toContain("queued");
+
+  fireEvent.click(screen.getByRole("button", { name: "Take back" }));
+  expect(FakeWebSocket.latest.sent.at(-1)).toEqual({ type: MessageType.TakeBack, exchangeId: second });
+  receive({ type: MessageType.InputTakenBack, exchangeId: second });
+  const input = screen.getByLabelText<HTMLTextAreaElement>("Message");
+  expect(input.value).toBe("Write the summary in Dutch");
+  expect(document.activeElement).toBe(input);
+
+  receive({ type: MessageType.ReplyComplete, exchangeId: first });
+  const third = send("Write the summary in Dutch");
+  expect(screen.queryByText("queued")).toBeNull();
+  receive({ type: MessageType.InputStarted, exchangeId: third });
+  expect(screen.getByRole("status").textContent).toBe("working");
+});
+
+test("Stop and Esc stop Claude only while it works, and Esc answers a card first (FR-004, TS-035)", () => {
+  const stops = () => FakeWebSocket.latest.sent.filter(({ type }) => type === MessageType.Stop);
+  const input = screen.getByLabelText("Message");
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: /Stop/ })).toBeNull();
+
+  const exchangeId = send("Run ping");
+  fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(stops()).toEqual([
+    { type: MessageType.Stop, exchangeId },
+    { type: MessageType.Stop, exchangeId },
+  ]);
+
+  ask(exchangeId, "r1", "ping -t localhost");
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(stops()).toHaveLength(2);
+  expect(answers()).toHaveLength(1);
+
+  receive({ type: MessageType.ReplyStopped, exchangeId });
+  expect(screen.getByText(/Stopped after/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Stop/ })).toBeNull();
+});

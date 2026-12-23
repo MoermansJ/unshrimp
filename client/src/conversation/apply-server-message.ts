@@ -1,6 +1,7 @@
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ServerMessage } from "../domain/message/server-message.ts";
 import { ApprovalStatus } from "./approval-status.ts";
+import type { CommandPart } from "./command-part.ts";
 import { ExchangePartKind } from "./exchange-part-kind.ts";
 import type { ExchangePart } from "./exchange-part.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
@@ -29,12 +30,19 @@ export function applyServerMessage(exchanges: Exchange[], message: ServerMessage
       }
       case MessageType.ToolDenied:
         return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Notice, text: message.message }] };
-      case MessageType.ReplyStopped:
       case MessageType.InputStarted:
-      case MessageType.InputTakenBack:
-      case MessageType.CommandStarted:
+        return { ...exchange, status: ExchangeStatus.Working, startedAt: now };
+      case MessageType.ReplyStopped:
+        return { ...exchange, status: ExchangeStatus.Stopped, finishedAt: now };
+      case MessageType.CommandStarted: {
+        const { commandId, command } = message;
+        return { ...exchange, parts: [...parts, { kind: ExchangePartKind.Command, commandId, command, output: "" }] };
+      }
       case MessageType.CommandOutput:
+        return updateCommand(exchange, message.commandId, (part) => ({ ...part, output: part.output + message.text }));
       case MessageType.CommandEnded:
+        return updateCommand(exchange, message.commandId, (part) => ({ ...part, outcome: message.outcome }));
+      case MessageType.InputTakenBack:
         return exchange;
       case MessageType.Error:
         return failExchange(exchange, message.message, now);
@@ -49,6 +57,13 @@ function appendText(parts: ExchangePart[], text: string): ExchangePart[] {
   }
   const start = text.replace(/^\n+/, "");
   return start === "" ? parts : [...parts, { kind: ExchangePartKind.Text, text: start }];
+}
+
+function updateCommand(exchange: Exchange, commandId: string, update: (part: CommandPart) => CommandPart): Exchange {
+  const parts = exchange.parts.map((part) =>
+    part.kind === ExchangePartKind.Command && part.commandId === commandId ? update(part) : part,
+  );
+  return { ...exchange, parts };
 }
 
 function isRequest(part: ExchangePart, requestId: string): boolean {
