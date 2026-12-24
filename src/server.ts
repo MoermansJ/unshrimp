@@ -17,7 +17,7 @@ const currentDir = dirname(fileURLToPath(import.meta.url));
 const clientDistDir = join(currentDir, "../client/dist");
 const developmentOrigins = process.argv.includes("--dev") ? ["http://localhost:5173"] : [];
 
-const SHUTDOWN_MS = 1000;
+const SHUTDOWN_MS = 4000;
 
 const ownFolder = process.env.UNSHRIMP_FOLDER ?? join(homedir(), ".unshrimp");
 const projectFolder = process.cwd();
@@ -49,7 +49,9 @@ webSocketServer.on("connection", (socket) => {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
   process.once(signal, () => {
     webSocketServer.clients.forEach((socket) => socket.terminate());
-    setTimeout(() => process.exit(), SHUTDOWN_MS);
+    httpServer.close();
+    httpServer.closeAllConnections();
+    setTimeout(() => process.exit(), SHUTDOWN_MS).unref();
   });
 }
 

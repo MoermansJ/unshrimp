@@ -1,6 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -17,8 +18,7 @@ function openShell(context: TestContext) {
   const session = new PowershellSession(folder);
   context.after(async () => {
     session.close();
-    await sleep(600);
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   function start(command: string) {
     const pieces: { text: string; at: number }[] = [];
@@ -45,6 +45,19 @@ function openShell(context: TestContext) {
 const options = { concurrency: true, timeout: 30_000 };
 
 test("PowerShell", options, async (group) => {
+  await group.test("shows output within 200 ms (NFR-001, TS-012)", async (context) => {
+    const { folder, start, run } = openShell(context);
+    const milliseconds = "[DateTimeOffset]::Now.ToUnixTimeMilliseconds()";
+    writeFileSync(join(folder, "ticks.ps1"), `1..3 | ForEach-Object { ${milliseconds}; Start-Sleep -Milliseconds 300 }`);
+    await run("echo ready");
+    const ticks = start("./ticks.ps1");
+    await ticks.ended;
+    assert.equal(ticks.pieces.length, 3);
+    for (const { text, at } of ticks.pieces) {
+      assert.ok(at - Number(text) < 200, `${at - Number(text)} ms`);
+    }
+  });
+
   await Promise.all([
     group.test("folder, environment and variables carry over (BR-008, TS-013)", async (context) => {
       const { folder, run } = openShell(context);
@@ -73,19 +86,6 @@ test("PowerShell", options, async (group) => {
       const { folder, run } = openShell(context);
       assert.deepEqual((await run("exit 7")).outcome, exited(7));
       assert.equal((await run("echo $pwd.Path")).output, folder);
-    }),
-
-    group.test("shows output within 200 ms (NFR-001, TS-012)", async (context) => {
-      const { folder, start, run } = openShell(context);
-      const milliseconds = "[DateTimeOffset]::Now.ToUnixTimeMilliseconds()";
-      writeFileSync(join(folder, "ticks.ps1"), `1..3 | ForEach-Object { ${milliseconds}; Start-Sleep -Milliseconds 300 }`);
-      await run("echo ready");
-      const ticks = start("./ticks.ps1");
-      await ticks.ended;
-      assert.equal(ticks.pieces.length, 3);
-      for (const { text, at } of ticks.pieces) {
-        assert.ok(at - Number(text) < 200, `${at - Number(text)} ms`);
-      }
     }),
 
     group.test("a stopped command keeps its output, and the next one runs in the same folder (TS-017)", async (context) => {
