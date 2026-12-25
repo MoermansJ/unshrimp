@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ApprovalStatus } from "../../conversation/approval-status.ts";
 import type { CommandPart } from "../../conversation/command-part.ts";
@@ -60,18 +60,26 @@ test("keeps an answered action in the reply, marked with the answer (TS-024, TS-
   expect(screen.getByText(/Stopped because you declined · \d/)).toBeTruthy();
 });
 
-test("shows a command once, with its output and how it ended (TS-023, TS-035)", () => {
+test("shows a command once and how it ended, and its output only after opening it (TS-023, TS-035)", () => {
   const action = { kind: ApprovalActionKind.Command, command: "npm test" } as const;
   const approval = { kind: ExchangePartKind.Approval, requestId: "r1", action, status: ApprovalStatus.Approved } as const;
   const command = { kind: ExchangePartKind.Command, commandId: "c1", command: "npm test", output: "2 failed\r\n" } as const;
   const show = (part: CommandPart) => <ExchangeItem exchange={{ ...working, parts: [approval, part] }} onTakeBack={vi.fn()} />;
   const { rerender } = render(show(command));
   const block = screen.getByRole("region", { name: "Command" });
+  const toggle = screen.getByRole("button", { name: "Full command and output" });
+  expect(block.textContent).toBe("$ npm testrunning");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
   expect(block.textContent).toBe("$ npm testrunning2 failed");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getAllByText(/npm test/)).toHaveLength(1);
 
   rerender(show({ ...command, outcome: { kind: CommandOutcomeKind.Exited, exitCode: 1 } }));
   expect(block.textContent).toContain("failed · exit code 1");
   rerender(show({ ...command, outcome: { kind: CommandOutcomeKind.Stopped } }));
   expect(block.textContent).toContain("stopped");
+  expect(block.textContent).toContain("2 failed");
+  fireEvent.click(toggle);
+  expect(block.textContent).not.toContain("2 failed");
 });

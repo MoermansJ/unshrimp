@@ -1487,18 +1487,46 @@ button.step-head:hover {
 }
 
 .command-head {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   padding: 8px 12px;
 }
 
+.command-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.command-toggle[aria-expanded="false"]::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.command-head:has(.command-toggle[aria-expanded="false"]:hover) {
+  background: var(--hover);
+}
+
 .command-line {
+  flex: 1;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   min-width: 0;
   color: var(--text-strong);
+}
+
+.command-line.cut {
+  white-space: nowrap;
 }
 
 .command-state {
