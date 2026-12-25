@@ -1,6 +1,6 @@
 import type { CommitRange } from "../commit-range.ts";
-import type { StageCheck } from "../stage-check.ts";
 import type { StageStatus } from "../stage-status.ts";
+import type { CheckRecord } from "./check-record.ts";
 import type { ReviewRecord } from "./review-record.ts";
 
 export interface StageRecord {
@@ -9,10 +9,11 @@ export interface StageRecord {
   isAdHoc: boolean;
   status: StageStatus;
   repository: string;
+  scope?: string;
   startedFrom: string[];
   startedAt: string;
   finishedAt?: string;
-  checks: StageCheck[];
+  checks: CheckRecord[];
   sessions: string[];
   commits: CommitRange;
   review?: ReviewRecord;

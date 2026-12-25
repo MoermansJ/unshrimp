@@ -3,4 +3,5 @@ export enum CheckResult {
   Failed = "failed",
   NotRun = "not-run",
   OutOfDate = "out-of-date",
+  Waiting = "waiting",
 }
