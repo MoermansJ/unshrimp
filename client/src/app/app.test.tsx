@@ -686,13 +686,7 @@ test("the browser warns before closing the page, but only while something is goi
   expect(isWarned()).toBe(false);
 });
 
-test("an empty session offers starting options, and choosing one sends nothing (BR-034, TS-070)", () => {
-  expect(optionNames("Starting options")).toEqual(["Explain this project", "Suggest what to work on next", "Run a command with !"]);
-  press("ArrowUp");
-  press("Enter");
-  const input = screen.getByLabelText<HTMLTextAreaElement>("Message");
-  expect(input.value).toBe("!");
-  expect(FakeWebSocket.latest.sent).toEqual([]);
-  fireEvent.change(input, { target: { value: "!dir" } });
+test("an empty session shows only the input (TS-005)", () => {
+  expect(screen.getByLabelText("Message")).toBeTruthy();
   expect(screen.queryByRole("option")).toBeNull();
 });

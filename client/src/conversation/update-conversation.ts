@@ -20,7 +20,7 @@ export function updateConversation(conversation: Conversation, message: ServerMe
       const { title, history } = message;
       return {
         projectFolder: conversation.projectFolder,
-        session: { title, isFresh: history.length === 0 },
+        session: { title },
         exchanges: history.map(restoreExchange).reverse(),
         draft: "",
       };

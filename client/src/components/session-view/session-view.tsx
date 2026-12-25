@@ -17,10 +17,9 @@ import { readCommand } from "../../conversation/read-command.ts";
 import { waitingRequests } from "../../conversation/waiting-requests.ts";
 import { useReplyMode } from "../../reply-mode/use-reply-mode.ts";
 import type { SessionViewProps } from "./session-view-props.ts";
-import { STARTING_OPTIONS } from "./starting-options.ts";
 
 export function SessionView({ conversation, hasKeys }: SessionViewProps) {
-  const { session, exchanges, draft, setAsideDraft, settings, suggestion, setDraft, takeBack, stop, moveToBackground } = conversation;
+  const { exchanges, draft, setAsideDraft, settings, suggestion, setDraft, takeBack, stop, moveToBackground } = conversation;
   const [openPicker, setOpenPicker] = useState<OpenPicker>();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const questionRef = useRef<QuestionCardHandle>(null);
@@ -31,8 +30,6 @@ export function SessionView({ conversation, hasKeys }: SessionViewProps) {
   const queued = exchanges.find((exchange) => exchange.status === ExchangeStatus.Queued);
   const isReplying = setAsideDraft !== undefined;
   const canSuggest = draft === "" && exchanges[0]?.id === suggestion?.exchangeId;
-
-  const canStart = session?.isFresh && exchanges.length === 0 && draft === "";
   const hasMenuKeys = hasKeys && openPicker === undefined;
 
   useApprovalShortcuts(
@@ -97,21 +94,8 @@ export function SessionView({ conversation, hasKeys }: SessionViewProps) {
         onSubmit={submit}
         onTakeBack={() => queued && takeBackIntoInput(queued.id)}
       />
-      {canStart && (
-        <SuggestionMenu
-          label="Starting options"
-          suggestions={STARTING_OPTIONS.map(({ label }) => label)}
-          hasKeys={hasMenuKeys}
-          onChoose={(index) => fillIn(STARTING_OPTIONS[index].input)}
-        />
-      )}
       {suggestion && canSuggest && (
-        <SuggestionMenu
-          label="Suggested prompt"
-          suggestions={[suggestion.text]}
-          hasKeys={hasMenuKeys}
-          onChoose={() => fillIn(suggestion.text)}
-        />
+        <SuggestionMenu suggestion={suggestion.text} hasKeys={hasMenuKeys} onChoose={() => fillIn(suggestion.text)} />
       )}
       <ExchangeList
         exchanges={exchanges}

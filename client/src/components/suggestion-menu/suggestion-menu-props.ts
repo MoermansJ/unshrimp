@@ -1,6 +1,5 @@
 export interface SuggestionMenuProps {
-  label: string;
-  suggestions: string[];
+  suggestion: string;
   hasKeys: boolean;
-  onChoose: (index: number) => void;
+  onChoose: () => void;
 }
