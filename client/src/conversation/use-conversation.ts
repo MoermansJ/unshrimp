@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage } from "../domain/message/client-message.ts";
+import { useCallback, useEffect, useState } from "react";
+import { CONNECTION_LOST } from "../connection/connection-lost.ts";
+import type { Connection } from "../connection/connection.ts";
 import { MessageType } from "../domain/message/message-type.ts";
 import type { ApprovalMode } from "../domain/settings/approval-mode.ts";
 import type { EffortLevel } from "../domain/settings/effort-level.ts";
-import type { ServerMessage } from "../domain/message/server-message.ts";
 import type { Conversation } from "./conversation.ts";
 import { ExchangeKind } from "./exchange-kind.ts";
 import { ExchangeStatus } from "./exchange-status.ts";
@@ -15,52 +15,22 @@ import { readCommand } from "./read-command.ts";
 import { updateConversation } from "./update-conversation.ts";
 import type { UseConversationResult } from "./use-conversation-result.ts";
 
-const CONNECTION_LOST = "The connection to the server was lost. Reload the page to continue.";
-
-export function useConversation(): UseConversationResult {
+export function useConversation({ send, listen }: Connection): UseConversationResult {
   const [conversation, setConversation] = useState<Conversation>({ exchanges: [], draft: "" });
-  const socketRef = useRef<WebSocket | null>(null);
 
-  useEffect(() => {
-    const socket = new WebSocket(`ws://${location.host}/ws`);
-    socketRef.current = socket;
-
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data as string) as ServerMessage;
-      setConversation((previous) => updateConversation(previous, message, Date.now()));
-    });
-    socket.addEventListener("close", () => {
-      setConversation((previous) => ({
-        ...previous,
-        exchanges: previous.exchanges.map(failIfUnfinished),
-        startProblem: CONNECTION_LOST,
-      }));
-    });
-
-    const disconnect = () => socket.close();
-    const reloadWhenRestored = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        location.reload();
-      }
-    };
-    window.addEventListener("pagehide", disconnect);
-    window.addEventListener("pageshow", reloadWhenRestored);
-
-    return () => {
-      window.removeEventListener("pagehide", disconnect);
-      window.removeEventListener("pageshow", reloadWhenRestored);
-      socket.close();
-    };
-  }, []);
-
-  const send = useCallback((message: ClientMessage): boolean => {
-    const socket = socketRef.current;
-    if (socket?.readyState !== WebSocket.OPEN) {
-      return false;
-    }
-    socket.send(JSON.stringify(message));
-    return true;
-  }, []);
+  useEffect(
+    () =>
+      listen({
+        onMessage: (message) => setConversation((previous) => updateConversation(previous, message, Date.now())),
+        onLost: () =>
+          setConversation((previous) => ({
+            ...previous,
+            exchanges: previous.exchanges.map(failIfUnfinished),
+            startProblem: CONNECTION_LOST,
+          })),
+      }),
+    [listen],
+  );
 
   const openSession = useCallback(
     (sessionId: string | undefined) => void send({ type: MessageType.OpenSession, sessionId }),

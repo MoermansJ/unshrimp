@@ -1,10 +1,12 @@
+import { ViewSwitch } from "../view-switch/view-switch.tsx";
 import type { SidebarProps } from "./sidebar-props.ts";
 
-export function Sidebar({ session, onNewSession }: SidebarProps) {
+export function Sidebar({ view, session, onView, onNewSession }: SidebarProps) {
   const statusClass = session?.status.replace(" ", "-");
 
   return (
     <nav className="sidebar" aria-label="Sessions">
+      <ViewSwitch view={view} onChoose={onView} />
       <div className="sidebar-top">
         <h2 className="sidebar-heading">Sessions</h2>
         {session && (
