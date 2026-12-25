@@ -18,9 +18,11 @@ import { PromptInbox } from "./prompt-inbox.ts";
 import type { RunningClaude } from "./running-claude.ts";
 import { describeCommand } from "./shared-command/describe-command.ts";
 import type { OutputStore } from "./shared-command/output-store.ts";
+import { describeBlock } from "./safety-check.ts";
 import { spawnClaude } from "./spawn-claude.ts";
 import { SdkContentBlockDeltaType } from "./sdk-message/sdk-content-block-delta-type.ts";
 import { SdkContentBlockType } from "./sdk-message/sdk-content-block-type.ts";
+import { SdkDenialReason } from "./sdk-message/sdk-denial-reason.ts";
 import { SdkMessageType } from "./sdk-message/sdk-message-type.ts";
 import { SdkPermissionMode } from "./sdk-message/sdk-permission-mode.ts";
 import { SdkResultSubtype } from "./sdk-message/sdk-result-subtype.ts";
@@ -42,6 +44,7 @@ export class ClaudeSession implements AgentSession {
   private readonly unfinishedPrompts = new Map<string, string>();
   private readonly unsavedNotes = new Map<string, string>();
   private readonly startedPrompts = new Set<string>();
+  private readonly reportedBlocks = new Set<string>();
   private readonly choices = new ClaudeChoices();
   private claude: RunningClaude | undefined;
   private hasText = false;
@@ -65,6 +68,11 @@ export class ClaudeSession implements AgentSession {
       (toolUseId, action) => {
         if (action.kind === ApprovalActionKind.Command) {
           this.commands.start(toolUseId, action.command);
+        }
+      },
+      (toolUseId, action) => {
+        if (action.kind === ApprovalActionKind.Command) {
+          this.commands.expect(toolUseId, action.command);
         }
       },
     );
@@ -149,6 +157,7 @@ export class ClaudeSession implements AgentSession {
       options: {
         abortController,
         additionalDirectories: [this.outputs.folder],
+        askWhenAutoModeCannotCheck: true,
         cwd: this.projectFolder,
         canUseTool: this.gate.canUseTool,
         disallowedTools: UNSUPPORTED_TOOLS,
@@ -159,6 +168,8 @@ export class ClaudeSession implements AgentSession {
         promptSuggestions: true,
         permissionMode: SdkPermissionMode.Default,
         planModeInstructions: PLAN_INSTRUCTIONS,
+        settings: { autoMode: { classifyAllShell: true } },
+        settingsDelivery: "initialize",
         systemPrompt: { type: "preset", preset: "claude_code" },
         spawnClaudeCodeProcess: (options) => spawnClaude(options, abortController.signal),
         ...(this.sessionId ? { resume: this.sessionId } : {}),
@@ -177,7 +188,7 @@ export class ClaudeSession implements AgentSession {
     if (!this.choices.isEmpty) {
       void this.choices
         .applyAgain(query)
-        .catch(() => undefined)
+        .catch(() => this.leaveAutoUnless(SdkPermissionMode.Default))
         .then(() => inbox.open());
     }
     const claude = { query, inbox, end };
@@ -225,6 +236,13 @@ export class ClaudeSession implements AgentSession {
       case SdkMessageType.System:
         if (message.subtype === SdkSystemSubtype.TaskStarted && message.tool_use_id !== undefined) {
           this.commands.useTask(message.tool_use_id, message.task_id);
+        } else if (message.subtype === SdkSystemSubtype.Status) {
+          this.leaveAutoUnless(message.permissionMode);
+        } else if (
+          message.subtype === SdkSystemSubtype.PermissionDenied &&
+          message.decision_reason_type === SdkDenialReason.Classifier
+        ) {
+          this.reportBlock(message.tool_use_id, message.message);
         }
         break;
       case SdkMessageType.User:
@@ -262,16 +280,32 @@ export class ClaudeSession implements AgentSession {
     }
   }
 
+  private leaveAutoUnless(sdkMode: string | undefined): void {
+    if (this.choices.leaveAutoUnless(sdkMode)) {
+      this.listener.onEvent({ kind: AgentEventKind.AutoEnded });
+    }
+  }
+
+  private reportBlock(toolUseId: string, result: string): void {
+    const action = this.gate.takeCheckedAction(toolUseId);
+    if (action !== undefined) {
+      this.commands.forget(toolUseId);
+      this.reportedBlocks.add(toolUseId);
+      this.listener.onEvent({ kind: AgentEventKind.ToolDenied, message: describeBlock(action, result) });
+    }
+  }
+
   private endActions({ message, tool_use_result: output }: Pick<SDKUserMessage, "message" | "tool_use_result">): void {
     for (const block of typeof message.content === "string" ? [] : message.content) {
       if (block.type !== SdkContentBlockType.ToolResult) {
         continue;
       }
+      this.gate.takeCheckedAction(block.tool_use_id);
       const changed = this.gate.takeUnaskedChange(block.tool_use_id);
       if (changed !== undefined && !block.is_error) {
         this.listener.onEvent({ kind: AgentEventKind.FileChanged, action: changed });
       }
-      if (this.commands.isRunning(block.tool_use_id)) {
+      if (this.commands.knows(block.tool_use_id)) {
         this.commands.end(block.tool_use_id, readCommandResult(output, block.content, block.is_error ?? false));
       }
     }
@@ -288,13 +322,16 @@ export class ClaudeSession implements AgentSession {
 
   private reportBlockedActions(result: SDKResultMessage): void {
     for (const denial of result.permission_denials) {
-      if (!this.gate.wasDeclined(denial.tool_use_id)) {
+      if (!this.gate.wasDeclined(denial.tool_use_id) && !this.reportedBlocks.has(denial.tool_use_id)) {
         const command = denial.tool_input.command;
         const action = typeof command === "string" ? command : denial.tool_name;
-        const message = `Blocked by the Claude settings: ${action}`;
+        const message = denial.auto_mode_unchecked
+          ? `Blocked because the safety check gave no answer: ${action}`
+          : `Blocked by the Claude settings: ${action}`;
         this.listener.onEvent({ kind: AgentEventKind.ToolDenied, message });
       }
     }
+    this.reportedBlocks.clear();
   }
 }
 

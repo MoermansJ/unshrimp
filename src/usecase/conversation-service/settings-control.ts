@@ -6,6 +6,8 @@ import type { SessionSettings } from "../../domain/settings/session-settings.ts"
 import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts";
 import type { ChoiceStorePort } from "../port/outbound/choice-store-port/choice-store-port.ts";
 
+const BACK_TO_ASK_FIRST = "The approval mode is Ask first again.";
+
 export class SettingsControl {
   private mode = ApprovalMode.AskFirst;
   private agent: AgentSettings | undefined;
@@ -36,6 +38,13 @@ export class SettingsControl {
       await this.report();
     } else {
       await this.report("The approval mode could not be changed.");
+    }
+  }
+
+  async autoEnded(): Promise<void> {
+    if (this.mode === ApprovalMode.Auto) {
+      this.mode = ApprovalMode.AskFirst;
+      await this.report(`Auto is no longer available. ${BACK_TO_ASK_FIRST}`);
     }
   }
 
@@ -79,7 +88,7 @@ export class SettingsControl {
       return `${reason} The approval mode could not be changed.`;
     }
     this.mode = ApprovalMode.AskFirst;
-    return `${reason} The approval mode is Ask first again.`;
+    return `${reason} ${BACK_TO_ASK_FIRST}`;
   }
 }
 

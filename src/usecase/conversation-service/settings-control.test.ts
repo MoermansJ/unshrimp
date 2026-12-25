@@ -113,6 +113,14 @@ test("a model without Auto returns the mode to Ask first (BR-039, TS-081)", asyn
   assert.deepEqual(modes, [ApprovalMode.Auto, ApprovalMode.AskFirst]);
 });
 
+test("Auto that ends by itself returns the mode to Ask first (BR-039)", async () => {
+  const { control, last } = setUp();
+  await control.chooseMode(ApprovalMode.Auto);
+  await control.autoEnded();
+  assert.equal(last().mode, ApprovalMode.AskFirst);
+  assert.match(last().problem!, /no longer available/);
+});
+
 test("a fallback from Auto that fails keeps showing Auto", async () => {
   const { control, failing, last } = setUp();
   await control.chooseMode(ApprovalMode.Auto);

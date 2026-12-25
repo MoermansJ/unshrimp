@@ -405,7 +405,11 @@ test("reports the models that can be chosen and what is really in use (BR-020, B
   const small = { id: "small", name: "Small", description: "Fast", effortLevels: [] };
   assert.deepEqual(await claude.session.readSettings(), { models: [opus, small], model: opus, effort: EffortLevel.High });
   Object.assign(claude.applied, { model: "small", effort: null });
-  assert.deepEqual(await claude.session.readSettings(), { models: [opus, small], model: small });
+  assert.deepEqual(await claude.session.readSettings(), {
+    models: [opus, small],
+    model: small,
+    autoUnavailable: "Small does not support Auto.",
+  });
   claude.applied.model = "unlisted";
   assert.equal((await claude.session.readSettings()).model.name, "unlisted");
 });
@@ -420,8 +424,113 @@ test("a Claude that had to be restarted gets the same choices before the next pr
   claude.session.send("p1", "hi");
   assert.deepEqual(claude.prompts, []);
   await claude.settle();
-  assert.deepEqual(claude.calls, ["mode plan", "model opus", "effort low"]);
+  assert.deepEqual(claude.calls, ["model opus", "effort low", "mode plan"]);
   assert.deepEqual(claude.prompts.map(({ uuid }) => uuid), ["p1"]);
+});
+
+const wasBlocked = "Permission for this action was denied by the Claude Code auto mode classifier. Reason: ";
+const goOn = ". If you have other tasks that don't depend on this action, continue working on those.";
+
+function denied(id: string, reason: string) {
+  const message = wasBlocked + reason + goOn;
+  return { type: "system", subtype: "permission_denied", tool_use_id: id, decision_reason_type: "classifier", message };
+}
+
+async function inAuto(requestApproval: RequestApproval = async () => assert.fail("must not ask")) {
+  const session = working(requestApproval);
+  await session.claude.session.setMode(ApprovalMode.Auto);
+  session.claude.events.length = 0;
+  return session;
+}
+
+test("Auto leaves actions to the safety check and shows what ran (BR-037, TS-076)", async () => {
+  const { claude, options } = await inAuto();
+  assert.deepEqual(claude.calls, ["mode auto"]);
+  assert.deepEqual(await beforeToolUse(options, "Edit", redToBlue), { goesOn: undefined, decision: undefined });
+  await claude.emit(toolResult("t1"));
+  await beforeToolUse(options, "Bash", { command: "echo hi" }, { tool_use_id: "t2" });
+  assert.deepEqual(claude.events, [{ kind: AgentEventKind.FileChanged, action: changeOfNotes }]);
+  await claude.emit({ ...toolResult("t2"), tool_use_result: { stdout: "hi" } });
+  assert.deepEqual(claude.events.slice(1), [
+    { kind: AgentEventKind.CommandStarted, commandId: "t2", command: "echo hi" },
+    { kind: AgentEventKind.CommandOutput, commandId: "t2", text: "hi" },
+    { kind: AgentEventKind.CommandEnded, commandId: "t2", outcome: { kind: CommandOutcomeKind.Exited, exitCode: 0 } },
+  ]);
+});
+
+test("what the safety check blocks is shown once with its reason, and never as run (BR-037, BR-038, TS-077)", async () => {
+  const { claude, options } = await inAuto();
+  await beforeToolUse(options, "Bash", { command: "git push --force" });
+  await claude.emit(denied("t1", "[Git Destructive] Force push"), toolResult("t1", true));
+  await beforeToolUse(options, "Edit", redToBlue, { tool_use_id: "t2" });
+  await claude.emit(denied("t2", "[No rule named] No rule came with this block"), toolResult("t2", true));
+  await beforeToolUse(options, "Bash", { command: "npm publish" }, { tool_use_id: "t3" });
+  await claude.emit(toolResult("t3", true));
+  const permission_denials = [
+    { tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "git push --force" } },
+    { tool_name: "Edit", tool_use_id: "t2", tool_input: redToBlue },
+    { tool_name: "Bash", tool_use_id: "t3", tool_input: { command: "npm publish" }, auto_mode_unchecked: "no_verdict" },
+  ];
+  await claude.emit(result({ permission_denials }));
+  assert.deepEqual(claude.events, [
+    {
+      kind: AgentEventKind.ToolDenied,
+      message: "Blocked by the safety check: git push --force\nReason: [Git Destructive] Force push",
+    },
+    { kind: AgentEventKind.ToolDenied, message: `Blocked by the safety check: ${notes}` },
+    { kind: AgentEventKind.ToolDenied, message: "Blocked because the safety check gave no answer: npm publish" },
+    { kind: AgentEventKind.TurnEnded },
+  ]);
+});
+
+test("in Auto, a decision left to the user waits for a card (BR-010, BR-038, TS-078)", async () => {
+  const asked: unknown[] = [];
+  const { claude, options } = await inAuto(async (action) => (asked.push(action), asked.length === 1));
+  const input = { command: "npm install left-pad" };
+  assert.equal(options.askWhenAutoModeCannotCheck, true);
+  await beforeToolUse(options, "Bash", input);
+  const check = () => options.canUseTool!("Bash", input, { signal: open, toolUseID: "t1", requestId: "q1", autoModeUnchecked: true });
+  assert.deepEqual(claude.events, []);
+  assert.equal((await check())?.behavior, "allow");
+  assert.deepEqual(asked, [{ kind: ApprovalActionKind.Command, ...input }]);
+  assert.deepEqual(claude.events, [{ kind: AgentEventKind.CommandStarted, commandId: "t1", ...input }]);
+  await beforeToolUse(options, "Bash", { command: "npm test" }, { tool_use_id: "t2" });
+  const answer = await options.canUseTool!("Bash", { command: "npm test" }, { signal: open, toolUseID: "t2", requestId: "q2" });
+  assert.equal(answer?.behavior, "deny");
+});
+
+test("rules that always allow a command do not skip the safety check (BR-011, TS-079)", () => {
+  const { options } = working(async () => false);
+  assert.deepEqual(options.settings, { autoMode: { classifyAllShell: true } });
+});
+
+test("asks again as soon as Claude leaves Auto by itself (BR-039)", async () => {
+  const { claude, options } = await inAuto(async () => false);
+  await claude.emit({ type: "system", subtype: "status", permissionMode: "auto" });
+  assert.deepEqual(claude.events, []);
+  await claude.emit({ type: "system", subtype: "status", permissionMode: "default" });
+  assert.deepEqual(claude.events, [{ kind: AgentEventKind.AutoEnded }]);
+  assert.equal((await beforeToolUse(options, "Bash", { command: "ls" })).decision?.permissionDecision, "deny");
+});
+
+test("a restarted Claude that refuses Auto asks for everything again (BR-039)", async () => {
+  const { claude } = await inAuto(async () => false);
+  claude.failingChange = "mode";
+  await claude.end(new Error("It broke"));
+  claude.session.send("p2", "hi");
+  await claude.settle();
+  assert.deepEqual(claude.events.at(-1), { kind: AgentEventKind.AutoEnded });
+  assert.equal((await beforeToolUse(claude.options[1]!, "Bash", { command: "ls" })).decision?.permissionDecision, "deny");
+});
+
+test("Auto counts only if Claude is really in it, and says why it is unavailable (BR-014, TS-080)", async () => {
+  const { claude, options } = working(async () => false);
+  claude.modeInEffect = "default";
+  await assert.rejects(claude.session.setMode(ApprovalMode.Auto));
+  assert.equal((await beforeToolUse(options, "Bash", { command: "ls" })).decision?.permissionDecision, "deny");
+  assert.equal((await claude.session.readSettings()).autoUnavailable, undefined);
+  claude.autoSetting = "disable";
+  assert.equal((await claude.session.readSettings()).autoUnavailable, "Auto is turned off in the Claude settings.");
 });
 
 test("continues an earlier session in Ask first, with the project setup of the CLI (BR-002, BR-017)", () => {
