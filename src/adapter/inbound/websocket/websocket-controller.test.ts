@@ -37,7 +37,12 @@ function connect(hasSession = true) {
       leave: async () => void calls.push(["leave"]),
       close: () => void calls.push(["close"]),
     };
-  });
+  }, () => ({
+    show: async (...args) => void calls.push(["show stages", ...args]),
+    hide: () => void calls.push(["hide stages"]),
+    openStep: async (...args) => void calls.push(["open step", ...args]),
+    openDiff: async (...args) => void calls.push(["open diff", ...args]),
+  }));
   assert.deepEqual(sent.splice(0), ["list"]);
   return { socket, sent, calls, page: page! };
 }
@@ -71,7 +76,7 @@ test("sends what the conversation says to the page", () => {
 test("closes the conversation when the connection is lost (BR-009)", () => {
   const { socket, calls } = connect();
   socket.emit("close");
-  assert.deepEqual(calls, [["close"]]);
+  assert.deepEqual(calls, [["close"], ["hide stages"]]);
 });
 
 test("opens a separate conversation for every page", () => {
@@ -129,11 +134,21 @@ test("opens and leaves sessions, and accepts no input without one", () => {
   assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "no session is open" }]);
 });
 
-test("a request about stages never reaches the conversation (BR-005)", () => {
-  for (const hasSession of [true, false]) {
-    const { socket, sent, calls } = connect(hasSession);
-    socket.emit("message", JSON.stringify({ type: MessageType.ShowStages }));
-    assert.deepEqual(calls, []);
-    assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "stages are not available yet" }]);
-  }
+test("a request about stages goes to the stages and never to the conversation (BR-005)", () => {
+  const { socket, sent, calls } = connect();
+  const place = { feature: "checkout", stageId: "checkout-1" };
+  const messages = [
+    { type: MessageType.ShowStages, feature: "checkout" },
+    { type: MessageType.OpenStep, ...place, stepId: "t1" },
+    { type: MessageType.OpenStageDiff, ...place },
+    { type: MessageType.HideStages },
+  ];
+  messages.forEach((message) => socket.emit("message", JSON.stringify(message)));
+  assert.deepEqual(calls, [
+    ["show stages", "checkout", undefined],
+    ["open step", "checkout", "checkout-1", "t1"],
+    ["open diff", "checkout", "checkout-1"],
+    ["hide stages"],
+  ]);
+  assert.deepEqual(sent, []);
 });

@@ -5,19 +5,29 @@ import { ProtocolError } from "../../../domain/error/protocol-error.ts";
 import { MessageType } from "../../../domain/message/message-type.ts";
 import type { ConversationPort } from "../../../usecase/port/inbound/conversation-port/conversation-port.ts";
 import type { SessionPort } from "../../../usecase/port/inbound/session-port/session-port.ts";
+import type { StagePort } from "../../../usecase/port/inbound/stage-port/stage-port.ts";
+import type { StageClientMessage } from "../../../domain/message/stage-client-message.ts";
 import type { ConversationMessage } from "./conversation-message.ts";
 import { isStageMessage } from "./is-stage-message.ts";
 import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
-export function handleConnection(socket: WebSocket, openSessions: (page: PagePort) => SessionPort): void {
+export function handleConnection(
+  socket: WebSocket,
+  openSessions: (page: PagePort) => SessionPort,
+  openStages: (page: PagePort) => StagePort,
+): void {
   const page: PagePort = { send: (message) => socket.send(encodeServerMessage(message)) };
   const sessions = openSessions(page);
-  socket.on("message", (data) => handleRawMessage(page, sessions, data.toString()));
-  socket.on("close", () => sessions.close());
+  const stages = openStages(page);
+  socket.on("message", (data) => handleRawMessage(page, sessions, stages, data.toString()));
+  socket.on("close", () => {
+    sessions.close();
+    stages.hide();
+  });
   void sessions.showList();
 }
 
-function handleRawMessage(page: PagePort, sessions: SessionPort, raw: string): void {
+function handleRawMessage(page: PagePort, sessions: SessionPort, stages: StagePort, raw: string): void {
   let clientMessage;
   try {
     clientMessage = parseClientMessage(raw);
@@ -32,11 +42,28 @@ function handleRawMessage(page: PagePort, sessions: SessionPort, raw: string): v
   } else if (clientMessage.type === MessageType.LeaveSession) {
     void sessions.leave();
   } else if (isStageMessage(clientMessage)) {
-    page.send({ type: MessageType.Error, exchangeId: "", message: "stages are not available yet" });
+    passOnToStages(clientMessage, stages);
   } else if (sessions.conversation === undefined) {
     page.send({ type: MessageType.Error, exchangeId: "", message: "no session is open" });
   } else {
     passOn(clientMessage, sessions.conversation);
+  }
+}
+
+function passOnToStages(clientMessage: StageClientMessage, stages: StagePort): void {
+  switch (clientMessage.type) {
+    case MessageType.ShowStages:
+      void stages.show(clientMessage.feature, clientMessage.stageId);
+      break;
+    case MessageType.HideStages:
+      stages.hide();
+      break;
+    case MessageType.OpenStep:
+      void stages.openStep(clientMessage.feature, clientMessage.stageId, clientMessage.stepId);
+      break;
+    case MessageType.OpenStageDiff:
+      void stages.openDiff(clientMessage.feature, clientMessage.stageId);
+      break;
   }
 }
 

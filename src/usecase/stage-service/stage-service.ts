@@ -134,9 +134,9 @@ export class StageService implements StagePort {
   }
 
   private async describe(stage: StageRecord, entries: StageEntry[]): Promise<StageDetails> {
-    const { repository, scope, commits, startedFrom } = stage;
+    const { repository, scope, checks, commits, startedFrom } = stage;
     const isRepositoryFound = await this.repositories.isFound(repository).catch(() => false);
-    const needsTree = isRepositoryFound && stage.status === StageStatus.Ongoing;
+    const needsTree = isRepositoryFound && stage.status === StageStatus.Ongoing && checks.some(({ tree }) => tree !== undefined);
     const tree = needsTree ? await this.repositories.currentTree(repository, scope).catch(() => undefined) : undefined;
     return {
       ...summarize(stage, entries),
