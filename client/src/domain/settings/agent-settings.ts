@@ -5,4 +5,5 @@ export interface AgentSettings {
   models: ModelChoice[];
   model: ModelChoice;
   effort?: EffortLevel;
+  autoUnavailable?: string;
 }

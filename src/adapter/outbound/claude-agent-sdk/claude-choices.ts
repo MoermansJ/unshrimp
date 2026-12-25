@@ -11,6 +11,7 @@ const SDK_MODE_BY_MODE: Record<ApprovalMode, SdkPermissionMode> = {
   [ApprovalMode.AskFirst]: SdkPermissionMode.Default,
   [ApprovalMode.AcceptEdits]: SdkPermissionMode.AcceptEdits,
   [ApprovalMode.Plan]: SdkPermissionMode.Plan,
+  [ApprovalMode.Auto]: SdkPermissionMode.Auto,
 };
 
 export class ClaudeChoices {
