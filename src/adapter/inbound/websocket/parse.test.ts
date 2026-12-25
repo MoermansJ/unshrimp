@@ -153,3 +153,28 @@ test("parses opening and leaving a session", () => {
   }
   assert.throws(() => parseClientMessage(JSON.stringify({ type: MessageType.OpenSession, sessionId: "" })), ProtocolError);
 });
+
+test("parses looking at stages, a step and the diff of a stage", () => {
+  for (const message of [
+    { type: MessageType.ShowStages },
+    { type: MessageType.ShowStages, feature: "checkout" },
+    { type: MessageType.ShowStages, feature: "checkout", stageId: "s2" },
+    { type: MessageType.HideStages },
+    { type: MessageType.OpenStep, feature: "checkout", stageId: "s2", stepId: "b1" },
+    { type: MessageType.OpenStageDiff, feature: "checkout", stageId: "s2" },
+  ]) {
+    assert.deepEqual(parseClientMessage(JSON.stringify(message)), message);
+  }
+});
+
+test("rejects a request about stages that does not say for what", () => {
+  for (const message of [
+    { type: MessageType.ShowStages, feature: "" },
+    { type: MessageType.ShowStages, feature: "checkout", stageId: 2 },
+    { type: MessageType.OpenStep, feature: "checkout", stageId: "s2" },
+    { type: MessageType.OpenStep, stageId: "s2", stepId: "b1" },
+    { type: MessageType.OpenStageDiff, feature: "checkout" },
+  ]) {
+    assert.throws(() => parseClientMessage(JSON.stringify(message)), ProtocolError, JSON.stringify(message));
+  }
+});

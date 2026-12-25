@@ -128,3 +128,12 @@ test("opens and leaves sessions, and accepts no input without one", () => {
   assert.deepEqual(calls, [["open", "s1"], ["open", undefined], ["leave"]]);
   assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "no session is open" }]);
 });
+
+test("a request about stages never reaches the conversation (BR-005)", () => {
+  for (const hasSession of [true, false]) {
+    const { socket, sent, calls } = connect(hasSession);
+    socket.emit("message", JSON.stringify({ type: MessageType.ShowStages }));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(sent, [{ type: MessageType.Error, exchangeId: "", message: "stages are not available yet" }]);
+  }
+});

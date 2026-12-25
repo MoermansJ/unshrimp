@@ -6,6 +6,7 @@ import { MessageType } from "../../../domain/message/message-type.ts";
 import type { ConversationPort } from "../../../usecase/port/inbound/conversation-port/conversation-port.ts";
 import type { SessionPort } from "../../../usecase/port/inbound/session-port/session-port.ts";
 import type { ConversationMessage } from "./conversation-message.ts";
+import { isStageMessage } from "./is-stage-message.ts";
 import type { PagePort } from "../../../usecase/port/outbound/page-port/page-port.ts";
 
 export function handleConnection(socket: WebSocket, openSessions: (page: PagePort) => SessionPort): void {
@@ -30,6 +31,8 @@ function handleRawMessage(page: PagePort, sessions: SessionPort, raw: string): v
     void sessions.open(clientMessage.sessionId);
   } else if (clientMessage.type === MessageType.LeaveSession) {
     void sessions.leave();
+  } else if (isStageMessage(clientMessage)) {
+    page.send({ type: MessageType.Error, exchangeId: "", message: "stages are not available yet" });
   } else if (sessions.conversation === undefined) {
     page.send({ type: MessageType.Error, exchangeId: "", message: "no session is open" });
   } else {

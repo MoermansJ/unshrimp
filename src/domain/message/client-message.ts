@@ -10,6 +10,7 @@ import type { ChooseModelMessage } from "./choose-model-message.ts";
 import type { ChooseEffortMessage } from "./choose-effort-message.ts";
 import type { OpenSessionMessage } from "./open-session-message.ts";
 import type { LeaveSessionMessage } from "./leave-session-message.ts";
+import type { StageClientMessage } from "./stage-client-message.ts";
 
 export type ClientMessage =
   | ApprovalAnswerMessage
@@ -23,4 +24,5 @@ export type ClientMessage =
   | ChooseModelMessage
   | ChooseEffortMessage
   | OpenSessionMessage
-  | LeaveSessionMessage;
+  | LeaveSessionMessage
+  | StageClientMessage;

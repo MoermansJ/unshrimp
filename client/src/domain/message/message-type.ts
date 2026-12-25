@@ -31,5 +31,12 @@ export enum MessageType {
   SessionUnreadable = "session_unreadable",
   OpenSession = "open_session",
   LeaveSession = "leave_session",
+  ShowStages = "show_stages",
+  HideStages = "hide_stages",
+  OpenStep = "open_step",
+  OpenStageDiff = "open_stage_diff",
+  StageList = "stage_list",
+  StepContent = "step_content",
+  StageDiff = "stage_diff",
   Error = "error",
 }
