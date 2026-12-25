@@ -11,7 +11,7 @@ export function TypedCommand({ exchange, isShared, onStop }: TypedCommandProps) 
     <article className={`exchange typed-command ${status}`} aria-busy={status === ExchangeStatus.Working}>
       {parts.map((part) =>
         part.kind === ExchangePartKind.Command ? (
-          <CommandBlock key={part.commandId} part={part} isInBackground={isInBackground}>
+          <CommandBlock key={part.commandId} part={part} startsOpen isInBackground={isInBackground}>
             <span>{isShared && !isInBackground ? "Shared with Claude" : "Claude gets this with your next prompt"}</span>
             {isInBackground && (
               <button className="small-button" type="button" onClick={() => onStop(id)}>

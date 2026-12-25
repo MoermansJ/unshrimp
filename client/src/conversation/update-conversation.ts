@@ -29,6 +29,10 @@ export function updateConversation(conversation: Conversation, message: ServerMe
       return { ...conversation, settings: message.settings, problem: message.problem };
     case MessageType.Suggestion:
       return { ...conversation, suggestion: { exchangeId: message.exchangeId, text: message.text } };
+    case MessageType.StageList:
+    case MessageType.StepContent:
+    case MessageType.StageDiff:
+      return conversation;
     default:
       return { ...conversation, exchanges: applyServerMessage(conversation.exchanges, message, now) };
   }

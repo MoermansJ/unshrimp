@@ -60,6 +60,27 @@ export function parseClientMessage(raw: string): ClientMessage {
       };
     case MessageType.LeaveSession:
       return { type: MessageType.LeaveSession };
+    case MessageType.ShowStages:
+      return {
+        type: MessageType.ShowStages,
+        ...(record.feature === undefined ? {} : { feature: requireString(record, "feature") }),
+        ...(record.stageId === undefined ? {} : { stageId: requireString(record, "stageId") }),
+      };
+    case MessageType.HideStages:
+      return { type: MessageType.HideStages };
+    case MessageType.OpenStep:
+      return {
+        type: MessageType.OpenStep,
+        feature: requireString(record, "feature"),
+        stageId: requireString(record, "stageId"),
+        stepId: requireString(record, "stepId"),
+      };
+    case MessageType.OpenStageDiff:
+      return {
+        type: MessageType.OpenStageDiff,
+        feature: requireString(record, "feature"),
+        stageId: requireString(record, "stageId"),
+      };
     case MessageType.Prompt:
       return {
         type: MessageType.Prompt,
