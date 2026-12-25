@@ -516,7 +516,7 @@ function optionNames(list: string): (string | null)[] {
 test("the approval mode control shows the mode that is really active (BR-014, TS-039, TS-042)", () => {
   showSettings(modelA, High);
   fireEvent.click(screen.getByRole("button", { name: "Approval mode: Ask first" }));
-  expect(optionNames("Approval mode")).toEqual(["Ask first", "Accept edits", "Plan"]);
+  expect(optionNames("Approval mode")).toEqual(["Ask first", "Accept edits", "Plan", "Auto"]);
   press("ArrowDown");
   press("Enter");
   expect(FakeWebSocket.latest.sent).toEqual([{ type: MessageType.ChooseMode, mode: ApprovalMode.AcceptEdits }]);
@@ -528,6 +528,28 @@ test("the approval mode control shows the mode that is really active (BR-014, TS
   showSettings(modelA, High, { mode: ApprovalMode.AcceptEdits });
   expect(screen.getByRole("button", { name: "Approval mode: Accept edits" })).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Auto can be chosen, but not while it is unavailable (TS-076, TS-080, TS-081)", () => {
+  showSettings(modelA, High);
+  fireEvent.click(screen.getByRole("button", { name: "Approval mode: Ask first" }));
+  fireEvent.click(screen.getByRole("option", { name: /^Auto/ }));
+  expect(FakeWebSocket.latest.sent).toEqual([{ type: MessageType.ChooseMode, mode: ApprovalMode.Auto }]);
+  showSettings(modelA, High, { mode: ApprovalMode.Auto });
+  expect(screen.getByRole("button", { name: "Approval mode: Auto" })).toBeTruthy();
+
+  const autoUnavailable = "C does not support Auto.";
+  const agent = { models: [modelA, modelC], model: modelC, autoUnavailable };
+  showSettings(modelC, undefined, { agent }, `${autoUnavailable} The approval mode is Ask first again.`);
+  expect(screen.getByRole("alert").textContent).toContain(autoUnavailable);
+  fireEvent.click(screen.getByRole("button", { name: "Approval mode: Ask first" }));
+  const option = screen.getByRole<HTMLButtonElement>("option", { name: /^Auto/ });
+  expect(option.disabled).toBe(true);
+  expect(option.textContent).toContain(autoUnavailable);
+  press("ArrowUp");
+  press("Enter");
+  expect(FakeWebSocket.latest.sent).toHaveLength(1);
+  expect(screen.getByRole("listbox", { name: "Approval mode" })).toBeTruthy();
 });
 
 test("offers only the effort levels that the model supports (BR-020, BR-021, TS-045)", () => {

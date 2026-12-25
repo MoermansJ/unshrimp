@@ -9,6 +9,9 @@ export function PickerList({ name, options, current, onOpenChange, onChoose }: P
   const listRef = useRef<HTMLDivElement>(null);
 
   function choose(index: number): void {
+    if (options[index].isDisabled) {
+      return;
+    }
     onOpenChange(false);
     if (index !== current) {
       onChoose(index);
