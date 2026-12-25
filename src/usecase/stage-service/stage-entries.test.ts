@@ -13,7 +13,7 @@ import { mergeLogs } from "./merge-logs.ts";
 import { ScanTally } from "./scan-tally.ts";
 import type { SessionLog } from "./session-log.ts";
 import { stageEntries } from "./stage-entries.ts";
-import { at, changeAt, commandAt, messageAt, nameAt, scanAt, stageOf } from "./stage-samples.ts";
+import { at, changeAt, commandAt, messageAt, nameAt, runAt, scanAt, stageOf } from "./stage-samples.ts";
 
 function entriesOf(stages: StageRecord[], logs: SessionLog[], scans: Scan[] = []) {
   const tally = new ScanTally(scans, mergeLogs(logs));
@@ -155,20 +155,37 @@ test("a turn between two stages appears in none (TS-044, BR-023)", () => {
   assert.equal(second![0]?.continuesMessage, false);
 });
 
-test("a violation that is fixed at once still counts (TS-045, BR-019)", () => {
+test("a violation that is fixed after the report still counts, and the scans are steps of the turn (TS-045, BR-019)", () => {
   const [turns] = turnsOf(
     [stageOf("a", 0)],
-    [messageAt(1, "go"), changeAt(2), changeAt(3)],
-    [scanAt(2, ["// one"]), scanAt(3, [])],
+    [messageAt(1, "go"), changeAt(2), changeAt(3, "tax.ts"), changeAt(5), messageAt(7, "thanks")],
+    [...runAt(4, { "price.ts": ["// one"], "tax.ts": [] }), ...runAt(6, { "price.ts": [] })],
   );
-  assert.equal(turns![0]?.violationCount, 1);
+  assert.deepEqual(turns!.map(({ violationCount }) => violationCount), [1, 0]);
+  assert.deepEqual(idsOf(turns![0]), ["f2", "f3", "r4:scan", "f5", "r6:scan"]);
   assert.deepEqual(
-    turns![0]?.steps.filter(({ kind }) => kind === StepKind.Hook),
+    turns![0]!.steps.flatMap((step) => (step.kind === StepKind.Hook ? [step.outcome] : [])),
     [
-      { kind: StepKind.Hook, id: "f2:scan", name: "ast-grep-scan", outcome: { kind: HookOutcomeKind.Scanned, violationCount: 1 } },
-      { kind: StepKind.Hook, id: "f3:scan", name: "ast-grep-scan", outcome: { kind: HookOutcomeKind.Scanned, violationCount: 0 } },
+      { kind: HookOutcomeKind.Scanned, files: ["price.ts", "tax.ts"], violationCount: 1 },
+      { kind: HookOutcomeKind.Scanned, files: ["price.ts"], violationCount: 0 },
     ],
   );
+});
+
+test("an older scan that ran right after a change is still shown there (FR-006)", () => {
+  const [turns] = turnsOf([stageOf("a", 0)], [messageAt(1, "go"), changeAt(2), commandAt(3, "ls")], [scanAt(2, ["// one"])]);
+  assert.deepEqual(idsOf(turns![0]), ["f2", "f2:scan", "c3"]);
+  assert.equal(turns![0]?.violationCount, 1);
+});
+
+test("a scan at the end of the turn belongs to the stage that is ongoing then (BR-006)", () => {
+  const [first, second] = turnsOf(
+    [stageOf("a", 0, 5), stageOf("b", 6)],
+    [messageAt(1, "go"), changeAt(2), changeAt(7, "tax.ts")],
+    [scanAt(4, ["// x"], { stepId: undefined }), ...runAt(8, { "price.ts": ["// x"], "tax.ts": ["// y"] })],
+  );
+  assert.deepEqual([idsOf(first![0]), idsOf(second![0])], [["f2"], ["f7", "r8:scan"]]);
+  assert.deepEqual([first![0]?.violationCount, second![0]?.violationCount], [1, 1]);
 });
 
 test("a violation that stays counts once, and again when it comes back (TS-046, BR-020)", () => {
@@ -190,6 +207,16 @@ test("two equal violations in one file are two violations, and another file has 
   assert.equal(turns![0]?.violationCount, 3);
 });
 
+test("a scan passes on the exit code of its hook, and an older scan has none (FR-006)", () => {
+  const [turns] = turnsOf(
+    [stageOf("a", 0)],
+    [messageAt(1, "go"), changeAt(2), changeAt(3)],
+    [scanAt(2, ["// x"], { exitCode: 2 }), scanAt(3, [])],
+  );
+  const hooks = turns![0]!.steps.filter((step) => step.kind === StepKind.Hook);
+  assert.deepEqual(hooks.map((step) => step.kind === StepKind.Hook && step.exitCode), [2, undefined]);
+});
+
 test("a code file without a scan is never called clean, and other files need none (TS-048, BR-021)", () => {
   const failed = {
     kind: SessionEventKind.StepRan,
@@ -197,10 +224,19 @@ test("a code file without a scan is never called clean, and other files need non
     time: at(5),
     step: { kind: StepKind.FileChange, id: "x", path: "b.ts", result: FileChangeResult.Failed, added: 0, removed: 0 },
   } as const;
-  const [turns] = turnsOf([stageOf("a", 0)], [messageAt(1, "go"), changeAt(2, "a.tsx"), changeAt(3, "a.md"), failed]);
-  assert.deepEqual(idsOf(turns![0]), ["f2", "f2:scan", "f3", "x"]);
-  const scan = turns![0]?.steps[1];
+  const events = [messageAt(1, "go"), changeAt(2, "a.tsx"), changeAt(3, "a.md"), failed, changeAt(6, "c.ts"), messageAt(9, "next")];
+  const [turns] = turnsOf([stageOf("a", 0)], events, [...runAt(1.5, { "a.tsx": [] }), ...runAt(8, { "c.ts": [] })]);
+  assert.deepEqual(idsOf(turns![0]), ["r1.5:scan", "f2", "f2:scan", "f3", "x", "f6", "r8:scan"]);
+  const scan = turns![0]?.steps[2];
   assert.deepEqual(scan?.kind === StepKind.Hook && scan.outcome, { kind: HookOutcomeKind.NotScanned });
+});
+
+test("a turn that is still going on does not miss its scan yet, and a later scan makes up for an interrupted turn (BR-021)", () => {
+  const events = [messageAt(1, "go"), changeAt(2)];
+  assert.deepEqual(idsOf(turnsOf([stageOf("a", 0)], events)[0]![0]), ["f2"]);
+  const later = [...events, messageAt(3, "go on"), changeAt(4, "tax.ts")];
+  assert.deepEqual(idsOf(turnsOf([stageOf("a", 0)], later)[0]![0]), ["f2", "f2:scan"]);
+  assert.deepEqual(idsOf(turnsOf([stageOf("a", 0)], later, runAt(5, { "price.ts": [], "tax.ts": [] }))[0]![0]), ["f2"]);
 });
 
 test("a violation that only the session knows is shown and counted once (TS-049)", () => {

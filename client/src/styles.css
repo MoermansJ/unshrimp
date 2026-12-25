@@ -794,6 +794,11 @@ button.step-head:hover {
   color: var(--text-dim);
 }
 
+.step-exit {
+  flex: none;
+  font-size: 12px;
+}
+
 .step-result {
   flex: none;
   margin-left: auto;

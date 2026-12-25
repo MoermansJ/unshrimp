@@ -339,13 +339,13 @@ test("a change that did not happen cannot be opened (TS-027)", () => {
 });
 
 test("scans show their violations, and a missing scan or log is named (TS-028, TS-045, TS-048, BR-021)", () => {
-  const scan = (id: string, violationCount: number): Step => ({
+  const scan = (id: string, violationCount: number, files: string[]): Step => ({
     kind: StepKind.Hook,
     id,
     name: "ast-grep-scan",
-    outcome: { kind: HookOutcomeKind.Scanned, violationCount },
+    outcome: { kind: HookOutcomeKind.Scanned, files, violationCount },
   });
-  showSteps(scan("a", 2), scan("b", 0), {
+  showSteps(scan("a", 2, ["a.ts", "b.ts"]), scan("b", 0, ["src/price.ts"]), {
     kind: StepKind.Hook,
     id: "c",
     name: "ast-grep-scan",
@@ -356,10 +356,31 @@ test("scans show their violations, and a missing scan or log is named (TS-028, T
     "no violations",
     "not scanned",
   ]);
+  expect([...document.querySelectorAll(".step .step-subject")].map(({ textContent }) => textContent)).toEqual([
+    "2 files",
+    "src/price.ts",
+    "",
+  ]);
   expect(screen.getByText("1 change not scanned")).toBeTruthy();
   click(/2 violations/);
   receiveContent("a", { kind: StepContentKind.Unavailable });
   expect(screen.getByText("The log is not available.")).toBeTruthy();
+});
+
+test("a hook shows its exit code next to its label, if it is known (FR-006)", () => {
+  const hook = (id: string, kind: HookOutcomeKind.Ran | HookOutcomeKind.Failed, exitCode?: number): Step => ({
+    kind: StepKind.Hook,
+    id,
+    name: "PostToolUse:Write",
+    outcome: { kind },
+    exitCode,
+  });
+  showSteps(hook("a", HookOutcomeKind.Ran, 0), hook("b", HookOutcomeKind.Failed, 1), hook("c", HookOutcomeKind.Failed));
+  expect([...document.querySelectorAll(".step")].map(({ textContent }) => textContent)).toEqual([
+    "PostToolUse:Writehookexit 0",
+    "PostToolUse:Writehookexit 1failed",
+    "PostToolUse:Writehookfailed",
+  ]);
 });
 
 test("long logs and diffs open with 500 lines, and then show the rest (TS-029, NFR-003)", () => {

@@ -73,7 +73,7 @@ test("only what the reviewer wrote is a message (TS-025)", async (t) => {
 
 test("every tool becomes a step (TS-015)", async (t) => {
   const { call, result, hook, read } = setUp(t);
-  hook({ type: "hook_success", hookEvent: "UserPromptSubmit", hookName: "UserPromptSubmit", command: "node aiup-status.mjs", stdout: "ok" });
+  hook({ type: "hook_success", hookEvent: "UserPromptSubmit", hookName: "UserPromptSubmit", command: "node aiup-status.mjs", stdout: "ok", exitCode: 0 });
   call("t1", "Read", { file_path: "C:\\shop\\price.ts" });
   result("t1", "1\texport");
   call("t2", "Edit", { file_path: "C:\\shop\\price.ts", old_string: "a", new_string: "b" });
@@ -86,7 +86,7 @@ test("every tool becomes a step (TS-015)", async (t) => {
   result("t5", "started", { stdout: "", stderr: "", backgroundTaskId: "b1" });
   const steps = stepsOf(await read());
   assert.deepEqual(steps, [
-    { kind: StepKind.Hook, id: "u1", name: "aiup-status", outcome: { kind: HookOutcomeKind.Ran } },
+    { kind: StepKind.Hook, id: "u1", name: "aiup-status", outcome: { kind: HookOutcomeKind.Ran }, exitCode: 0 },
     { kind: StepKind.FileRead, id: "t1", path: "price.ts" },
     { kind: StepKind.FileChange, id: "t2", path: "price.ts", result: FileChangeResult.Changed, added: 2, removed: 1 },
     { kind: StepKind.Command, id: "t3", command: "npm test", outcome: { kind: CommandOutcomeKind.Exited, exitCode: 2 } },

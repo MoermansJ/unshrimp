@@ -47,7 +47,14 @@ function buildTurns(stage: StageRecord, others: StageRecord[], logs: SessionLog[
     return turn;
   };
 
-  for (const event of mergeLogs(logs)) {
+  const runs = scans.runs.filter(({ sessionId }) => sessionIds.has(sessionId));
+  for (const event of [...mergeLogs(logs), ...runs].sort((one, other) => one.time - other.time)) {
+    if ("scans" in event) {
+      if (isInStage(event.time)) {
+        open()?.addRun(event);
+      }
+      continue;
+    }
     switch (event.kind) {
       case SessionEventKind.MessageWritten:
         message = event;

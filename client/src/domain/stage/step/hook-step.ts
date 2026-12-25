@@ -6,4 +6,5 @@ export interface HookStep {
   id: string;
   name: string;
   outcome: HookOutcome;
+  exitCode?: number;
 }

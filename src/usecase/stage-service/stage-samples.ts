@@ -51,6 +51,12 @@ export function nameAt(seconds: number, stageId: string, title?: string, request
   return { kind: SessionEventKind.TurnNamed, id, time: at(seconds), stageId, title, request };
 }
 
+export function runAt(seconds: number, files: Record<string, string[]>): Scan[] {
+  return Object.entries(files).map(([file, texts]) =>
+    scanAt(seconds, texts, { id: `scan${seconds}-${file}`, stepId: undefined, runId: `r${seconds}`, file }),
+  );
+}
+
 export function scanAt(seconds: number, texts: string[], changes: Partial<Scan> = {}): Scan {
   return {
     id: `scan${seconds}`,

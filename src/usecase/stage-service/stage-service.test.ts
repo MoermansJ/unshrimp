@@ -189,6 +189,9 @@ test("a step opens with its content, or says that there is none (TS-028)", async
   world.scans = [scanAt(2, ["// one"], { log: "1 error" }), scanAt(3, ["// two"])];
   await service.openStep("checkout", "Requirements", "f2:scan");
   assert.deepEqual(sent.at(-1), { ...place, stepId: "f2:scan", content: { kind: StepContentKind.Log, text: "1 error" } });
+  world.scans.push(scanAt(4, [], { stepId: undefined, runId: "r4", log: "2 files" }));
+  await service.openStep("checkout", "Requirements", "r4:scan");
+  assert.deepEqual(sent.at(-1), { ...place, stepId: "r4:scan", content: { kind: StepContentKind.Log, text: "2 files" } });
   for (const stepId of ["f3:scan", "gone"]) {
     await service.openStep("checkout", "Requirements", stepId);
     assert.deepEqual(sent.at(-1), { ...place, stepId, content: { kind: StepContentKind.Unavailable } });

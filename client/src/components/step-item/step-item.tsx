@@ -23,6 +23,9 @@ export function StepItem({ step, content, onOpen }: StepItemProps) {
     <>
       <span className="step-name">{name}</span>
       {isHook && <span className="stage-badge">hook</span>}
+      {step.kind === StepKind.Hook && step.exitCode !== undefined && (
+        <span className={`step-exit ${step.exitCode === 0 ? "good" : "bad"}`}>exit {step.exitCode}</span>
+      )}
       <span className="step-subject cut" title={subject}>
         {subject}
       </span>

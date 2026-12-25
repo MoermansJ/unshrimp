@@ -157,7 +157,8 @@ export class StageService implements StagePort {
   private async contentOf({ sessions }: StageRecord, stepId: string): Promise<StepContent | undefined> {
     const scanned = scannedStepId(stepId);
     if (scanned !== undefined) {
-      const kept = (await this.scans.read(sessions).catch(() => [])).find((scan) => scan.stepId === scanned);
+      const scans = await this.scans.read(sessions).catch(() => []);
+      const kept = scans.find(({ stepId, runId, log }) => [stepId, runId].includes(scanned) && log !== undefined);
       if (kept?.log !== undefined) {
         return { kind: StepContentKind.Log, text: kept.log };
       }

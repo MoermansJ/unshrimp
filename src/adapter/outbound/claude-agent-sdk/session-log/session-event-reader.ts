@@ -131,11 +131,18 @@ export class SessionEventReader {
       return;
     }
     const kind = attachment.type === "hook_success" ? HookOutcomeKind.Ran : HookOutcomeKind.Failed;
+    const { exitCode } = attachment;
     this.read.push({
       kind: SessionEventKind.StepRan,
       id,
       time,
-      step: { kind: StepKind.Hook, id, name: hookName(attachment), outcome: { kind } },
+      step: {
+        kind: StepKind.Hook,
+        id,
+        name: hookName(attachment),
+        outcome: { kind },
+        ...(typeof exitCode === "number" && { exitCode }),
+      },
     });
   }
 }

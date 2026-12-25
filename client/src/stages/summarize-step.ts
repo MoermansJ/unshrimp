@@ -9,8 +9,6 @@ import { count } from "./count.ts";
 import type { StepSummary } from "./step-summary.ts";
 import { StepTone } from "./step-tone.ts";
 
-const SCAN_OUTCOMES: ReadonlySet<HookOutcomeKind> = new Set([HookOutcomeKind.Scanned, HookOutcomeKind.NotScanned]);
-
 export function summarizeStep(step: Step): StepSummary {
   switch (step.kind) {
     case StepKind.FileRead:
@@ -36,7 +34,7 @@ export function summarizeStep(step: Step): StepSummary {
     case StepKind.Hook:
       return {
         name: step.name,
-        subject: SCAN_OUTCOMES.has(step.outcome.kind) ? "scan after a change" : "",
+        subject: step.outcome.kind === HookOutcomeKind.Scanned ? describeFiles(step.outcome.files) : "",
         isHook: true,
         canOpen: step.outcome.kind !== HookOutcomeKind.NotScanned,
         result: describeHook(step.outcome),
@@ -44,6 +42,10 @@ export function summarizeStep(step: Step): StepSummary {
     case StepKind.Other:
       return { name: step.tool, subject: step.subject, isHook: false, canOpen: false };
   }
+}
+
+function describeFiles(files: string[]): string {
+  return files.length === 1 ? files.join("") : count(files.length, "file");
 }
 
 function describeOutcome(outcome: CommandOutcome): StepSummary["result"] {

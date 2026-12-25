@@ -151,7 +151,7 @@ test("round-trips stages with every kind of turn and step through JSON (TS-003, 
               kind: StepKind.Hook,
               id: "h2",
               name: "ast-grep-scan",
-              outcome: { kind: HookOutcomeKind.Scanned, violationCount: 1 },
+              outcome: { kind: HookOutcomeKind.Scanned, files: ["price.ts"], violationCount: 1 },
             },
             {
               kind: StepKind.Command,
