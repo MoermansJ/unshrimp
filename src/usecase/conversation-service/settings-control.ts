@@ -6,6 +6,8 @@ import type { SessionSettings } from "../../domain/settings/session-settings.ts"
 import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts";
 import type { ChoiceStorePort } from "../port/outbound/choice-store-port/choice-store-port.ts";
 
+const BACK_TO_ASK_FIRST = "The approval mode is Ask first again.";
+
 export class SettingsControl {
   private mode = ApprovalMode.AskFirst;
   private agent: AgentSettings | undefined;
@@ -29,11 +31,20 @@ export class SettingsControl {
   }
 
   async chooseMode(mode: ApprovalMode): Promise<void> {
-    if (await succeeds(this.session.setMode(mode))) {
+    if (mode === ApprovalMode.Auto && this.agent?.autoUnavailable !== undefined) {
+      await this.report(this.agent.autoUnavailable);
+    } else if (await succeeds(this.session.setMode(mode))) {
       this.mode = mode;
       await this.report();
     } else {
       await this.report("The approval mode could not be changed.");
+    }
+  }
+
+  async autoEnded(): Promise<void> {
+    if (this.mode === ApprovalMode.Auto) {
+      this.mode = ApprovalMode.AskFirst;
+      await this.report(`Auto is no longer available. ${BACK_TO_ASK_FIRST}`);
     }
   }
 
@@ -64,7 +75,20 @@ export class SettingsControl {
 
   private async report(problem?: string): Promise<void> {
     this.agent = await this.session.readSettings().catch(() => this.agent);
-    this.show({ mode: this.mode, ...(this.agent && { agent: this.agent }), remembered: this.store.load() }, problem);
+    const autoProblem = await this.leaveUnavailableAuto();
+    this.show({ mode: this.mode, ...(this.agent && { agent: this.agent }), remembered: this.store.load() }, autoProblem ?? problem);
+  }
+
+  private async leaveUnavailableAuto(): Promise<string | undefined> {
+    const reason = this.agent?.autoUnavailable;
+    if (this.mode !== ApprovalMode.Auto || reason === undefined) {
+      return undefined;
+    }
+    if (!(await succeeds(this.session.setMode(ApprovalMode.AskFirst)))) {
+      return `${reason} The approval mode could not be changed.`;
+    }
+    this.mode = ApprovalMode.AskFirst;
+    return `${reason} ${BACK_TO_ASK_FIRST}`;
   }
 }
 

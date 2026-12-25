@@ -128,6 +128,10 @@ test("parses a typed command and its move to the background", () => {
 });
 
 test("accepts only modes and effort levels that exist (BR-020)", () => {
+  for (const mode of ["ask-first", "accept-edits", "plan", "auto"]) {
+    const choice = { type: MessageType.ChooseMode, mode };
+    assert.deepEqual(parseClientMessage(JSON.stringify(choice)), choice);
+  }
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: MessageType.ChooseEffort })), { type: MessageType.ChooseEffort });
   for (const choice of [
     { type: MessageType.ChooseMode, mode: "bypassPermissions" },

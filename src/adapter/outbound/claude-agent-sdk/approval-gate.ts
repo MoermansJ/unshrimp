@@ -17,6 +17,7 @@ const ONE_WEEK_IN_SECONDS = 604_800;
 export class ApprovalGate {
   private readonly declinedToolUses = new Set<string>();
   private readonly unaskedChanges = new Map<string, ApprovalAction>();
+  private readonly checkedActions = new Map<string, ApprovalAction>();
   private readonly approvedInputs = new Map<string, string>();
 
   constructor(
@@ -26,11 +27,18 @@ export class ApprovalGate {
     private readonly askUser: AskUser,
     private readonly interruptClaude: () => void,
     private readonly onActionStart: (toolUseId: string, action: ApprovalAction) => void,
+    private readonly onActionCheck: (toolUseId: string, action: ApprovalAction) => void,
   ) {}
 
   takeUnaskedChange(toolUseId: string): ApprovalAction | undefined {
     const action = this.unaskedChanges.get(toolUseId);
     this.unaskedChanges.delete(toolUseId);
+    return action;
+  }
+
+  takeCheckedAction(toolUseId: string): ApprovalAction | undefined {
+    const action = this.checkedActions.get(toolUseId);
+    this.checkedActions.delete(toolUseId);
     return action;
   }
 
@@ -65,6 +73,10 @@ export class ApprovalGate {
         },
       };
     }
+    if (this.choices.mode === ApprovalMode.Auto && tool !== SdkToolName.AskUserQuestion) {
+      this.leaveToSafetyCheck(tool, input, hookInput.tool_use_id);
+      return {};
+    }
     if (this.choices.mode === ApprovalMode.AcceptEdits && changesOrdinaryProjectFile(tool, input, this.projectFolder)) {
       this.unaskedChanges.set(hookInput.tool_use_id, describeAction(tool, input));
       return {};
@@ -92,6 +104,15 @@ export class ApprovalGate {
   };
 
   readonly beforeToolUse: HookCallbackMatcher = { hooks: [this.holdUntilApproved], timeout: ONE_WEEK_IN_SECONDS };
+
+  private leaveToSafetyCheck(tool: string, input: Record<string, unknown>, toolUseId: string): void {
+    const action = describeAction(tool, input);
+    this.checkedActions.set(toolUseId, action);
+    if (changesFile(tool)) {
+      this.unaskedChanges.set(toolUseId, action);
+    }
+    this.onActionCheck(toolUseId, action);
+  }
 
   private async askQuestions(input: Record<string, unknown>, toolUseId: string): Promise<PermissionResult> {
     const questions = readQuestions(input);

@@ -16,4 +16,9 @@ export const MODE_OPTIONS = [
     label: "Plan",
     description: "Claude looks around and proposes, but changes no files.",
   },
+  {
+    mode: ApprovalMode.Auto,
+    label: "Auto",
+    description: "Claude works without asking. A safety check blocks risky actions, but it can make mistakes.",
+  },
 ];

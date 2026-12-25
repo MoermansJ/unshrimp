@@ -10,6 +10,7 @@ import { describeAction } from "../describe-action.ts";
 import { changesFile } from "../file-changes.ts";
 import { readQuestions } from "../read-questions.ts";
 import { DECLINED_MESSAGE } from "../refusals.ts";
+import { describeBlock, isBlockedBySafetyCheck } from "../safety-check.ts";
 import { SdkContentBlockType } from "../sdk-message/sdk-content-block-type.ts";
 import { SdkToolName } from "../sdk-message/sdk-tool-name.ts";
 import { readAnswers } from "./read-answers.ts";
@@ -95,6 +96,8 @@ export class PastExchangeBuilder {
     if (isError && result.includes(DECLINED_MESSAGE)) {
       this.messages.push({ type: MessageType.ApprovalRequest, exchangeId, requestId: id, action });
       this.messages.push({ type: MessageType.ApprovalResolved, exchangeId, requestId: id, approved: false });
+    } else if (isError && isBlockedBySafetyCheck(result)) {
+      this.messages.push({ type: MessageType.ToolDenied, exchangeId, message: describeBlock(action, result) });
     } else if (action.kind === ApprovalActionKind.Command) {
       const { text, outcome } = isError
         ? readCommandResult(undefined, result, true)

@@ -147,3 +147,12 @@ test("keeps the times of each exchange", () => {
   const [exchange] = readHistory([user("a"), says("b"), says("c")]);
   assert.equal(exchange!.finishedAt - exchange!.startedAt, 2000);
 });
+
+test("shows what the safety check blocked (BR-037)", () => {
+  const blocked = "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Git Destructive] Force push";
+  const [exchange] = read(user("Push"), uses("t1", "Bash", { command: "git push --force" }), result("t1", blocked, true));
+  assert.deepEqual(exchange?.shown, [
+    { type: MessageType.ToolDenied, message: "Blocked by the safety check: git push --force\nReason: [Git Destructive] Force push" },
+    complete,
+  ]);
+});

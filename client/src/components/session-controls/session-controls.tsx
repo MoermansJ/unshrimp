@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { MenuOption } from "../menu/menu-option.ts";
 import { Picker } from "../picker/picker.tsx";
+import { describeModes } from "./describe-modes.ts";
 import { EFFORT_NAMES } from "./effort-names.ts";
 import { MODE_OPTIONS } from "./mode-options.ts";
 import { OpenPicker } from "./open-picker.ts";
@@ -23,7 +24,7 @@ export function SessionControls({ settings, openPicker, onOpen, onMode, onModel,
       <Picker
         name="Approval mode"
         value={MODE_OPTIONS[currentMode].label}
-        options={MODE_OPTIONS}
+        options={describeModes(agent?.autoUnavailable)}
         current={currentMode}
         isOpen={openPicker === OpenPicker.Mode}
         onOpenChange={openMode}

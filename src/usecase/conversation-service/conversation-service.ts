@@ -156,6 +156,10 @@ export class ConversationService implements ConversationPort {
       this.suggest(event.text);
       return;
     }
+    if (event.kind === AgentEventKind.AutoEnded) {
+      void this.settings.autoEnded();
+      return;
+    }
     if (this.active === undefined) {
       return;
     }

@@ -81,5 +81,30 @@ test("commands that are still open when Claude ends count as stopped", (context)
     commandId: "c1",
     outcome: { kind: CommandOutcomeKind.Stopped },
   });
-  assert.equal(commands.isRunning("c1"), false);
+  assert.equal(commands.knows("c1"), false);
+});
+
+test("a command that is still being checked is shown once it runs (BR-037, TS-076)", (context) => {
+  const { events, commands, outputOf, file, tick } = setUp(context);
+  writeFileSync(file("old"), "from an earlier command");
+  commands.expect("c1", "npm test");
+  tick();
+  assert.deepEqual(events, []);
+  writeFileSync(file("t1"), "ok 1");
+  tick();
+  assert.deepEqual(events[0], { kind: AgentEventKind.CommandStarted, commandId: "c1", command: "npm test" });
+  assert.deepEqual(outputOf("c1"), ["ok 1"]);
+});
+
+test("a command that was blocked or never started is not shown as run (BR-038)", (context) => {
+  const { events, commands, file, tick } = setUp(context);
+  commands.expect("c1", "git push --force");
+  commands.forget("c1");
+  commands.expect("c2", "npm publish");
+  commands.end("c2", { text: "", outcome: { kind: CommandOutcomeKind.Stopped } });
+  commands.expect("c3", "npm test");
+  commands.endAll();
+  writeFileSync(file("t1"), "from something else");
+  tick();
+  assert.deepEqual(events, []);
 });

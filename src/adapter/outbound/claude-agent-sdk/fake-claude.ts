@@ -18,6 +18,8 @@ export class FakeClaude {
   readonly applied = { model: "claude-opus", effort: "high" as string | null };
   stillQueued: string[] = [];
   failingChange: string | undefined;
+  modeInEffect: string | undefined;
+  autoSetting: string | undefined;
   refusedCancels = 0;
   readonly models: ModelInfo[] = [
     { value: "default", resolvedModel: "claude-opus", displayName: "Default", description: "" },
@@ -27,6 +29,7 @@ export class FakeClaude {
       displayName: "Opus",
       description: "Strong",
       supportedEffortLevels: ["low", "medium", "high"],
+      supportsAutoMode: true,
     },
     { value: "small", displayName: "Small", description: "Fast" },
   ];
@@ -75,11 +78,14 @@ export class FakeClaude {
       [Symbol.asyncIterator]: () => this.stream(),
       interrupt: interrupt as ClaudeQuery["interrupt"],
       cancelAsyncMessage,
-      setPermissionMode: (mode) => change("mode", mode),
+      setPermissionMode: async (mode) => (await change("mode", mode), { mode: this.modeInEffect ?? mode }),
       setModel: (model) => change("model", model),
       applyFlagSettings: ({ effortLevel }) => change("effort", effortLevel),
       supportedModels: async () => this.models,
-      getSettings: async () => ({ applied: this.applied }),
+      getSettings: async () => ({
+        applied: this.applied,
+        effective: { permissions: { ...(this.autoSetting && { disableAutoMode: this.autoSetting }) } },
+      }),
     };
   }
 
