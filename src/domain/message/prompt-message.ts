@@ -5,5 +5,3 @@ export interface PromptMessage {
   exchangeId: string;
   text: string;
 }
-
-export type ClientMessage = PromptMessage;

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
 import { createOwnOriginCheck } from "./own-origin-check.ts";
@@ -43,6 +43,13 @@ function connect(origin?: string): Promise<"accepted" | "refused"> {
 test("accepts the app's own page on localhost and 127.0.0.1", async () => {
   assert.equal(await connect(`http://localhost:${port}`), "accepted");
   assert.equal(await connect(`http://127.0.0.1:${port}`), "accepted");
+});
+
+test("accepts the development page only when it is passed in", () => {
+  const info = { req: { headers: { origin: "http://localhost:5173" } } as IncomingMessage };
+
+  assert.equal(createOwnOriginCheck(httpServer)(info), false);
+  assert.equal(createOwnOriginCheck(httpServer, ["http://localhost:5173"])(info), true);
 });
 
 test("refuses every other origin, and a missing one, before a connection opens", async () => {
