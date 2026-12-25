@@ -8,11 +8,12 @@ import type { SessionSettings } from "../../domain/settings/session-settings.ts"
 import type { AgentSession } from "../port/outbound/agent-port/agent-session.ts";
 
 const levels = [EffortLevel.Low, EffortLevel.High];
-const models = ["Sonnet", "Opus"].map((id) => ({ id, name: id, description: "", effortLevels: levels }));
+const models = ["Sonnet", "Opus", "Haiku"].map((id) => ({ id, name: id, description: "", effortLevels: levels }));
 
 function setUp(remembered: RememberedChoice = {}) {
   let stored = remembered;
   const inUse = { model: "Sonnet", effort: EffortLevel.Low };
+  const modes: ApprovalMode[] = [];
   const failing = new Set<string>();
   const shown: { settings: SessionSettings; problem?: string }[] = [];
   const change = async (name: string, apply: () => void) => {
@@ -22,10 +23,15 @@ function setUp(remembered: RememberedChoice = {}) {
     apply();
   };
   const session: Partial<AgentSession> = {
-    setMode: () => change("mode", () => {}),
+    setMode: (mode) => change("mode", () => modes.push(mode)),
     setModel: (model) => change(model === "old-model" ? "model" : "", () => (inUse.model = model ?? "Sonnet")),
     setEffort: (effort) => change("effort", () => (inUse.effort = effort ?? EffortLevel.Low)),
-    readSettings: async () => ({ models, model: models.find(({ id }) => id === inUse.model)!, effort: inUse.effort }),
+    readSettings: async () => ({
+      models,
+      model: models.find(({ id }) => id === inUse.model)!,
+      effort: inUse.effort,
+      ...(inUse.model === "Haiku" && { autoUnavailable: "Haiku does not support Auto." }),
+    }),
   };
   const control = new SettingsControl(
     session as AgentSession,
@@ -36,7 +42,7 @@ function setUp(remembered: RememberedChoice = {}) {
     const { settings, problem } = shown.at(-1)!;
     return { mode: settings.mode, model: settings.agent?.model.name, effort: settings.agent?.effort, problem };
   };
-  return { control, failing, last, stored: () => stored };
+  return { control, failing, last, modes, stored: () => stored };
 }
 
 test("a session starts in Ask first with the remembered model and effort (BR-002, TS-043)", async () => {
@@ -84,4 +90,34 @@ test("a change that fails keeps showing and remembering what is in use (TS-042, 
   await control.chooseEffort(EffortLevel.High);
   assert.equal(last().effort, EffortLevel.Low);
   assert.deepEqual(stored(), {});
+});
+
+test("Auto cannot be chosen while it is not available (TS-080)", async () => {
+  const { control, last, modes } = setUp({ model: "Haiku" });
+  await control.applyRemembered();
+  await control.chooseMode(ApprovalMode.AcceptEdits);
+  await control.chooseMode(ApprovalMode.Auto);
+  assert.equal(last().mode, ApprovalMode.AcceptEdits);
+  assert.equal(last().problem, "Haiku does not support Auto.");
+  assert.deepEqual(modes, [ApprovalMode.AcceptEdits]);
+});
+
+test("a model without Auto returns the mode to Ask first (BR-039, TS-081)", async () => {
+  const { control, last, modes } = setUp();
+  await control.chooseMode(ApprovalMode.Auto);
+  await control.chooseModel("Opus");
+  assert.equal(last().mode, ApprovalMode.Auto);
+  await control.chooseModel("Haiku");
+  assert.equal(last().mode, ApprovalMode.AskFirst);
+  assert.equal(last().problem, "Haiku does not support Auto. The approval mode is Ask first again.");
+  assert.deepEqual(modes, [ApprovalMode.Auto, ApprovalMode.AskFirst]);
+});
+
+test("a fallback from Auto that fails keeps showing Auto", async () => {
+  const { control, failing, last } = setUp();
+  await control.chooseMode(ApprovalMode.Auto);
+  failing.add("mode");
+  await control.chooseModel("Haiku");
+  assert.equal(last().mode, ApprovalMode.Auto);
+  assert.match(last().problem!, /could not be changed/);
 });
